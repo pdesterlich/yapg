@@ -1,0 +1,16 @@
+{
+  "name": "yapg",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Yet Another Password Generator — static browser application",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "test:unit": "node --test tests/unit/*.test.js",
+    "test:browser": "node --test tests/browser/*.test.js",
+    "test": "node --test tests/unit/*.test.js tests/browser/*.test.js"
+  },
+  "devDependencies": {
+    "playwright": "1.66.1"
+  }
+}

@@ -1,0 +1,79 @@
+{
+  "languages": {
+    "it": {
+      "words": 3000,
+      "target": 3000,
+      "minimum": 2000,
+      "maximum": 4000,
+      "normalized_frequency_forms": 43826,
+      "candidate_evidence": 35007,
+      "usable_before_exclusions": 14372,
+      "review_exclusions": 10,
+      "frequency_source": "it_50k.txt",
+      "wiktionary_source": "it_kaikki.jsonl.gz"
+    },
+    "en": {
+      "words": 3000,
+      "target": 3000,
+      "minimum": 2000,
+      "maximum": 4000,
+      "normalized_frequency_forms": 40165,
+      "candidate_evidence": 31041,
+      "usable_before_exclusions": 21350,
+      "review_exclusions": 14,
+      "frequency_source": "en_50k.txt",
+      "wiktionary_source": "en_kaikki.jsonl.gz"
+    },
+    "fr": {
+      "words": 3000,
+      "target": 3000,
+      "minimum": 2000,
+      "maximum": 4000,
+      "normalized_frequency_forms": 39399,
+      "candidate_evidence": 30762,
+      "usable_before_exclusions": 14087,
+      "review_exclusions": 14,
+      "frequency_source": "fr_50k.txt",
+      "wiktionary_source": "fr_kaikki.jsonl.gz"
+    },
+    "de": {
+      "words": 3000,
+      "target": 3000,
+      "minimum": 2000,
+      "maximum": 4000,
+      "normalized_frequency_forms": 44328,
+      "candidate_evidence": 32304,
+      "usable_before_exclusions": 17108,
+      "review_exclusions": 12,
+      "frequency_source": "de_50k.txt",
+      "wiktionary_source": "de_kaikki.jsonl.gz"
+    },
+    "es": {
+      "words": 3000,
+      "target": 3000,
+      "minimum": 2000,
+      "maximum": 4000,
+      "normalized_frequency_forms": 42936,
+      "candidate_evidence": 35879,
+      "usable_before_exclusions": 13075,
+      "review_exclusions": 8,
+      "frequency_source": "es_50k.txt",
+      "wiktionary_source": "es_kaikki.jsonl.gz"
+    }
+  },
+  "sources": {
+    "frequencyWords": {
+      "repository": "https://github.com/hermitdave/FrequencyWords",
+      "commit": "525f9b560de45753a5ea01069454e72e9aa541c6",
+      "license": "CC BY-SA 4.0"
+    },
+    "wiktionary": {
+      "edition": "English Wiktionary",
+      "dump_date": "2026-10-01",
+      "extract_date": "2026-10-30",
+      "license": "CC BY-SA 4.0",
+      "extractor_commit": "19f9a30"
+    },
+    "rules": "See build_dictionaries.py and exclusions/*.txt"
+  }
+}

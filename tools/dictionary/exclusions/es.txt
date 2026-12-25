@@ -1,0 +1,9 @@
+# Manual lexical review: insults, sexual slang and adult clipping.
+estupido	insult
+ofrecido	sexual-slang
+porno	adult-clipping
+retrasado	derogatory
+bastardo	insult
+cretino	insult
+partes	sexual-euphemism-plural
+pervertido	derogatory

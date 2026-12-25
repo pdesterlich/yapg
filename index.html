@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="referrer" content="no-referrer">
+  <meta name="description" content="Generate a readable password made of five words and five digits, entirely on your device.">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'; media-src 'none'; worker-src 'none'; manifest-src 'none'">
+  <title>yapg — Yet Another Password Generator</title>
+  <link rel="icon" href="./favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./css/style.css">
+  <script type="module" src="./js/app.js"></script>
+</head>
+<body>
+  <noscript>
+    <div class="noscript">
+      <p class="brand-name">yapg</p>
+      <p lang="it">yapg ha bisogno di JavaScript per generare una password. Attiva JavaScript e ricarica la pagina. Non viene mostrata alcuna password di esempio.</p>
+      <p lang="en">yapg needs JavaScript to generate a password. Enable JavaScript and reload the page. No example password is shown.</p>
+      <p lang="fr">yapg a besoin de JavaScript pour générer un mot de passe. Activez JavaScript et rechargez la page. Aucun exemple de mot de passe n’est affiché.</p>
+      <p lang="de">yapg benötigt JavaScript, um ein Passwort zu erzeugen. Aktiviere JavaScript und lade die Seite neu. Es wird kein Beispielpasswort angezeigt.</p>
+      <p lang="es">yapg necesita JavaScript para generar una contraseña. Activa JavaScript y recarga la página. No se muestra ninguna contraseña de ejemplo.</p>
+    </div>
+  </noscript>
+
+  <div id="boot" class="boot" hidden aria-busy="true">
+    <p class="brand-name">yapg</p>
+    <p id="boot-message" class="boot-message"></p>
+  </div>
+
+  <div id="app" class="app-shell" hidden>
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-name">yapg</span>
+        <span class="brand-tagline">Yet Another Password Generator</span>
+      </div>
+      <div class="language-control">
+        <label id="language-label" for="language" data-i18n="languageLabel">Language</label>
+        <select id="language" name="language"></select>
+      </div>
+    </header>
+
+    <main id="main-content" class="main-content">
+      <section class="generator" aria-labelledby="page-heading">
+        <h1 id="page-heading" data-i18n="heading">Generate a readable password.</h1>
+
+        <div id="password-panel" class="password-panel" hidden>
+          <div class="password-heading">
+            <p id="password-label" class="field-label" data-i18n="passwordLabel"></p>
+            <p id="character-count" class="character-count"></p>
+          </div>
+          <p id="password" class="password-text" role="textbox" aria-readonly="true" aria-multiline="true" aria-labelledby="password-label" aria-describedby="character-count" tabindex="0"></p>
+        </div>
+
+        <div class="actions">
+          <button id="generate" class="button button-primary" type="button" disabled>
+            <svg class="button-icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false">
+              <path d="M20 11a8 8 0 0 0-14.7-4M4 5v4h4M4 13a8 8 0 0 0 14.7 4M20 19v-4h-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            <span data-i18n="generate">Generate</span>
+          </button>
+          <button id="copy" class="button button-secondary" type="button" disabled>
+            <svg class="button-icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false">
+              <rect x="8" y="8" width="11" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/>
+              <path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+            </svg>
+            <span data-i18n="copy">Copy</span>
+          </button>
+        </div>
+
+        <p id="status" class="status" role="status" aria-live="polite" aria-atomic="true"></p>
+
+        <p id="privacy" class="privacy" data-i18n="privacy"></p>
+      </section>
+    </main>
+  </div>
+</body>
+</html>

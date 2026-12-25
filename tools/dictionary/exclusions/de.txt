@@ -1,0 +1,14 @@
+# Manual lexical review: profanity, insults and a genital euphemism whose
+# umlaut-free form collides with a common participle.
+gemacht	genital-euphemism-collision
+huren	vulgar
+kacke	vulgar
+nutte	derogatory
+trottel	insult
+verdammt	mild-profanity
+verflucht	mild-profanity
+damlich	insult
+bescheuert	insult
+dummer	insult
+freier	adult-slang
+gekocht	vulgar-sense

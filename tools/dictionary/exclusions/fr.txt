@@ -1,0 +1,15 @@
+# Manual lexical review: profanity, insults, sexual slang and adult clipping.
+abruti	insult
+bordel	vulgar
+conne	insult
+debile	insult
+emmerde	vulgar-clipping
+idiot	insult
+imbecile	insult
+merdique	vulgar
+pisser	vulgar
+porno	adult-clipping
+stupide	insult
+jacques	insult
+sachant	derogatory
+salopard	insult

@@ -1,0 +1,11 @@
+# Manual lexical review: profanity, insults and swearword senses.
+bastardo	insult
+cretino	insult
+incazzare	vulgar
+porco	swearword-sense
+scopare	vulgar-sense
+scemo	insult
+stupido	insult
+sgualdrina	derogatory
+pervertito	derogatory
+porno	adult-clipping

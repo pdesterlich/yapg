@@ -1,0 +1,15 @@
+# Manual lexical review: profanity, sexual slang and derogatory labels.
+boots	sexual-slang
+daniel	sexual-slang
+freaking	euphemistic-profanity
+holmes	slang-address
+johnson	sexual-slang
+molly	derogatory-sexual-slang
+pervert	derogatory-label
+peter	sexual-slang
+randy	sexual-slang
+stupid	insult
+dummy	insult
+jewels	sexual-slang-plural
+stones	sexual-slang-plural
+apples	sexual-slang-plural
