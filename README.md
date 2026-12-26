@@ -177,6 +177,7 @@ completo né una prova con uno screen reader reale.
 ## Struttura del progetto
 
 ```text
+AGENTS.md                           memoria operativa e vincoli per chi modifica il progetto
 index.html                         pagina unica; contenuto iniziale nascosto finché pronto
 css/style.css                      tema chiaro/scuro, layout e stati
 js/app.js                          stato volatile, eventi, language switch, copia, errori
