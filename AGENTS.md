@@ -7,8 +7,7 @@ i requisiti.
 ## Autorità e fonti
 
 - I requisiti funzionali e tecnici sono in
-  [`_docs/yapg-analisi-funzionale.md`](_docs/yapg-analisi-funzionale.md), con il
-  prompt operativo in [`_docs/yapg-prompt-sviluppo.md`](_docs/yapg-prompt-sviluppo.md).
+  [`_docs/yapg-analisi-funzionale.md`](_docs/yapg-analisi-funzionale.md).
 - Il [README](README.md) descrive uso, architettura, preparazione dei dati,
   pubblicazione e risultati delle verifiche.
 - Le licenze e le attribuzioni sono in [LICENSE](LICENSE),
