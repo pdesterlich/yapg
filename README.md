@@ -3,14 +3,16 @@
 **yapg** è una pagina web statica che genera una password leggibile composta da
 cinque parole della lingua selezionata, ciascuna seguita da una cifra distinta.
 Funziona interamente nel browser, senza account, backend, dipendenze runtime,
-font remoti, analytics o richieste di rete dopo il caricamento iniziale.
+font remoti o analytics. Può essere installata come PWA e, dopo una prima visita
+riuscita, riaprire offline una copia completa dell’app.
 
 Il nome e l’espansione inglese sono invariabili: **yapg**, **Yet Another
 Password Generator**.
 
-Versione 1.0.0 — 25 dicembre 2026. Stato: implementato e verificato in locale;
-non pubblicato online. Il codice è distribuito con licenza MIT; i dizionari
-con licenza CC BY-SA 4.0.
+Versione 1.1.0 — 26 dicembre 2026. Stato: implementato e verificato in locale,
+con service worker reali; l’installazione in finestra autonoma non è stata
+provata su un dispositivo reale. Non pubblicato online. Il codice è distribuito
+con licenza MIT; i dizionari con licenza CC BY-SA 4.0.
 
 ## Cosa fa
 
@@ -29,6 +31,9 @@ con licenza CC BY-SA 4.0.
   clic o un’attivazione da tastiera di Copia.
 - Non usa `Math.random()` né fallback insicuri. Se Web Crypto non è disponibile
   o la generazione fallisce, non viene mostrata una password.
+- Offre manifest e icone installabili e, dopo una preparazione offline riuscita,
+  può essere riaperta senza rete. Installazione e aggiornamenti dipendono dai
+  controlli del browser o del sistema: yapg non aggiunge pulsanti o avvisi.
 
 ## Formato, generazione e casualità
 
@@ -94,16 +99,30 @@ non viene mostrato in interfaccia. I dizionari sono pubblici.
 
 ## Privacy e sicurezza
 
-- Le uniche richieste di rete sono il caricamento iniziale dei file del sito:
-  HTML, CSS, moduli JavaScript, cinque dizionari e favicon. Non vengono usati
-  CDN, font remoti, analytics, tracker, API o beacon.
-- Dopo l’inizializzazione non vengono avviati fetch, XHR o altre richieste durante
-  generazione, cambio lingua o copia. Una CSP dichiarata in `index.html`
-  consente solo risorse proprie e imposta `connect-src 'none'`.
-- Nessun cookie, `localStorage`, `sessionStorage`, IndexedDB, Cache API,
-  service worker o altro archivio applicativo viene usato dall’app. Non esiste
-  una preferenza linguistica salvata: al ricaricamento decide di nuovo il
-  browser.
+- Le richieste fatte dall’app riguardano il caricamento iniziale di HTML, CSS,
+  moduli JavaScript, cinque dizionari, favicon, manifest e icone e la
+  preparazione o l’aggiornamento della shell da parte del worker, sempre verso
+  URL locali esplicitamente elencati. Il browser può autonomamente controllare
+  manifest, worker e aggiornamenti e, se lo prevede, contattare propri servizi.
+  Non vengono usati CDN, font remoti, analytics, tracker, API o beacon.
+- Generare, cambiare lingua e tentare la copia non avviano fetch, XHR o altre
+  richieste, anche dopo il caricamento iniziale. Una CSP dichiarata in
+  `index.html` consente solo risorse proprie, `manifest-src 'self'` e
+  `worker-src 'self'`, e imposta `connect-src 'none'`.
+- Nessun cookie, `localStorage`, `sessionStorage`, IndexedDB, cronologia o
+  preferenza linguistica viene usato dall’app. L’unica eccezione è la Cache
+  Storage del service worker, che contiene soltanto l’elenco chiuso di asset
+  pubblici dell’app: pagina, CSS, moduli, tutti i dizionari, favicon, manifest e
+  icone. Il suo nome `yapg-shell-…` include lo scope e una revisione esplicita.
+  La cache non contiene il worker, risposte generate, URL con query, risorse
+  esterne, password, appunti, lingua scelta, statistiche o altri dati dell’utente.
+  Al ricaricamento la lingua viene ancora decisa dal browser.
+- Il service worker non importa il generatore, non accede al DOM, allo stato
+  dell’app o agli appunti e non ascolta messaggi. Serve solo le voci in elenco e
+  le due forme di apertura della pagina; una voce mancante può usare la normale
+  rete per quella richiesta, senza essere riscritta in cache. Non è un proxy né
+  una cache dinamica. La password non passa per richieste HTTP e non può entrare
+  nella cache.
 - Non ci sono URL, form, query string, navigazioni o log applicativi che
   contengano la password. Lo stato volatile dell’app contiene la password
   corrente, la lingua, i dizionari validati e contatori per gestire gli esiti
@@ -111,7 +130,8 @@ non viene mostrato in interfaccia. I dizionari sono pubblici.
   trattenerne il testo fino al completamento, come richiesto dall’API.
 - La password viene inserita nel DOM con `textContent`, mai con HTML costruito da
   dati. Non sono usati `eval`, `innerHTML` o codice remoto. Al caricamento sono
-  già presenti tutti i dizionari; un cambio lingua non ne richiede altri.
+  già presenti tutti i dizionari; un cambio lingua non ne richiede altri, anche
+  offline.
 - La scrittura negli appunti avviene soltanto su azione esplicita, con
   `navigator.clipboard.writeText(stringaEsatta)`, senza aggiungere spazi o fine
   riga e senza leggere gli appunti. Gli esiti di scritture precedenti non
@@ -124,10 +144,11 @@ non viene mostrato in interfaccia. I dizionari sono pubblici.
   scegliere una lingua valida.
 
 La privacy riguarda la password e l’app. Il server di hosting riceve le normali
-richieste dei file statici e può registrare metadati di accesso. Il browser può
-memorizzare in cache le risorse statiche; il sistema operativo gestisce gli
-appunti e può conservarne la cronologia. yapg non controlla hosting, estensioni,
-software sul dispositivo o la cronologia degli appunti.
+richieste dei file statici e può registrare metadati di accesso. Il browser
+memorizza intenzionalmente la shell PWA e può scegliere di rimuoverla; il sistema
+operativo gestisce gli appunti e può conservarne la cronologia. yapg non
+controlla hosting, estensioni, software sul dispositivo, cronologia degli appunti
+o dati che il browser può ricevere per installazione e aggiornamenti.
 
 ### Errori e stati
 
@@ -144,6 +165,10 @@ software sul dispositivo o la cronologia degli appunti.
   invariata e selezionabile, nessuna conferma.
 - **JavaScript disabilitato:** un avviso in tutte e cinque le lingue spiega che
   yapg richiede JavaScript e che non viene mostrata una password di esempio.
+- **PWA non disponibile:** API assente, contesto non sicuro, registrazione
+  rifiutata o worker bloccato non cambiano la pagina online e non producono
+  messaggi. Una preparazione offline fallita lascia la versione precedente al
+  proprio posto e non ne presenta una nuova come pronta.
 
 ## Interfaccia e accessibilità
 
@@ -179,17 +204,22 @@ completo né una prova con uno screen reader reale.
 ```text
 AGENTS.md                           memoria operativa e vincoli per chi modifica il progetto
 index.html                         pagina unica; contenuto iniziale nascosto finché pronto
+manifest.webmanifest               nome, avvio, ambito, colori e icone PWA relativi
 css/style.css                      tema chiaro/scuro, layout e stati
 js/app.js                          stato volatile, eventi, language switch, copia, errori
 js/generator.js                    validazione, campionamento, generazione e invarianti
 js/i18n.js                         cinque cataloghi di messaggi, scelta lingua, plurali
 js/languages.js                    caricamento locale dei dizionari
+js/pwa.js                          registrazione silenziosa e non bloccante del worker
+sw.js                              preparazione e servizio della shell statica in elenco
 dictionaries/{it,en,fr,de,es}.js  3.000 parole normalizzate per lingua
 favicon.svg                        icona locale
+icons/                             icone PNG any, maskable e Apple derivate dal marchio
 tests/unit/                        test Node dell’algoritmo, dati e sorgenti
 tests/browser/                     test Playwright e server statico di test
 tests/dictionary/                  test Python dello strumento dizionari
 tools/dictionary/                  build offline, manifest, esclusioni e report
+tools/icons/                       generatore offline delle icone, non usato a runtime
 licenses/CC-BY-SA-4.0.txt          testo integrale della licenza dei dati
 LICENSE                            testo della licenza MIT del codice
 THIRD_PARTY_NOTICES.md             attribuzioni e modifiche ai dati
@@ -214,6 +244,44 @@ In locale `http://localhost` è considerato un contesto sicuro per la Clipboard
 API. Su un indirizzo LAN in HTTP semplice la scrittura negli appunti può essere
 rifiutata: yapg lo segnala e lascia copiare manualmente. In produzione serve
 HTTPS.
+
+## PWA, installazione e uso offline
+
+Il manifest locale collega nome, icone, avvio e ambito relativi alla cartella
+pubblicata. L’installazione resta un’azione del browser o del sistema: si può
+usare, per esempio, il controllo di installazione della barra degli indirizzi o
+del menu di Chrome/Chromium, il comando corrispondente di Chrome su Android o
+**Condividi → Aggiungi alla schermata Home** in Safari su iOS/iPadOS. Nomi e
+percorsi dipendono da versione e piattaforma. yapg non offre pulsanti, banner o
+finestre di installazione e non usa `beforeinstallprompt`; Firefox e i browser
+senza installazione restano siti ordinari.
+
+L’avvio e la prima password non attendono il worker. Dopo la generazione iniziale
+la registrazione parte in secondo piano, senza messaggi, e prepara la pagina, il
+CSS, tutti i moduli, tutti e cinque i dizionari, manifest, favicon e icone. Solo
+un insieme completo rende disponibile una versione. La pagina già aperta non
+viene presa in controllo con la forza: dopo la preparazione, chiusa e riaperta,
+la radice della pubblicazione e `index.html` possono essere serviti dalla cache
+anche senza rete. Lì funzionano generazione, cambio lingua e copia con gli stessi
+requisiti, messaggi e autorizzazioni del browser. Se la preparazione non è mai
+riuscita o la cache è stata rimossa, senza rete l’apertura fallisce come per un
+normale sito; non c’è una pagina o una password offline simulata.
+
+Il worker prepara una nuova shell completa prima di renderla disponibile. Una
+pagina già aperta continua con la versione con cui è stata caricata; non riceve
+ricariche, avvisi o inviti, e la nuova versione si usa a un’apertura successiva
+quando il browser la attiva. Un aggiornamento incompleto non sostituisce quello
+precedente. I controlli periodici sono del browser. In attivazione vengono
+rimosse solo le revisioni yapg precedenti dello stesso scope; cache di altri
+progetti sulla stessa origine non vengono toccate. Lo spazio può comunque essere
+liberato dal browser e una versione preparata non promette disponibilità offline
+in ogni circostanza.
+
+La preparazione e l’aggiornamento usano soltanto i file pubblici locali
+elencati in `sw.js`. Il manifest dell’app è anch’esso incluso nell’elenco.
+L’installazione, i controlli di aggiornamento e alcune richieste del browser o
+del sistema possono dipendere dai loro servizi e dalle loro informative, come
+descritto in **Privacy e sicurezza**.
 
 ## Dizionari: provenienza, preparazione e licenze
 
@@ -334,44 +402,64 @@ pnpm test:browser
 python3 -m unittest discover -s tests/dictionary -p 'test_*.py'
 ```
 
-### Esiti effettivamente eseguiti — 25 dicembre 2026
+Le icone versionate possono essere rigenerate, dopo l’installazione delle
+dipendenze di sviluppo, con `node tools/icons/generate-icons.mjs`; il comando usa
+Playwright e non fa parte dell’avvio né della pubblicazione del sito.
+
+### Esiti effettivamente eseguiti — 26 dicembre 2026
 
 Ambiente: Node.js 24.22.3, Python 3.15.2, Playwright 1.66.1, Chromium headless
 161.0.8219.4 su macOS. Comando principale: `pnpm test`.
 
-- **52/52 test Node superati**, in 27,86 s: 32 test unitari e 20 test browser.
+- **69/69 test Node superati**, in circa 28 s: 36 test unitari e 33 test browser.
   I test unitari includono 10.000 generazioni per ciascuna delle cinque lingue,
   cioè 50.000 password validate con Web Crypto reale e un controllo
-  indipendente; nessuna password è stata stampata nei log dei test.
-- **I 20 test browser Playwright sono superati**. Coprono tutte e cinque le
-  interfacce, preferenze regionali e ordine browser, cambio lingua, Genera,
-  conteggio, wrapping di parole enormi, layout a 320/390/768/1440 px, temi
-  chiaro/scuro, contrasti misurati, tastiera e focus, copia esatta e reale,
+  indipendente; nessuna password è stata stampata nei log dei test. Verificano
+  anche manifest, collegamenti relativi, PNG decodificati e proprietà delle
+  icone, elenco chiuso della cache, revisione e confini dei moduli PWA.
+- **I 20 test browser preesistenti sono superati**. Continuano a coprire tutte e
+  cinque le interfacce, preferenze regionali e ordine browser, cambio lingua,
+  Genera, conteggio, wrapping di parole enormi, layout a 320/390/768/1440 px,
+  temi chiaro/scuro, contrasti misurati, tastiera e focus, copia esatta e reale,
   clipboard assente/negata, esiti asincroni obsoleti, Web Crypto mancante/errore,
-  dizionari mancanti/non validi, JavaScript disabilitato, nessuna richiesta
-  dopo l’inizializzazione, nessun accesso allo storage e CSP/risorse relative
-  sotto il prefisso `/yapg/`.
+  dizionari mancanti/non validi, JavaScript disabilitato, richieste durante le
+  azioni, storage vietato e CSP/risorse relative sotto `/yapg/`. Ora distinguono
+  le richieste e la cache della shell PWA dalla persistenza di dati dell’utente.
+- **I 13 esiti della suite PWA browser sono superati**, con service worker e
+  Cache Storage reali. Coprono manifest servito con il MIME corretto, due
+  prefissi di pubblicazione sulla stessa origine, preparazione completa dei
+  cinque dizionari, riapertura offline della radice e di `index.html`, tutte le
+  lingue, generazione e copia offline con permesso concesso e negato, assenza di
+  richieste durante le azioni, cache invariata e priva di password, URL con
+  query, sconosciuti o di altra origine non intercettati, cache rimossa,
+  aggiornamento completo, preparazione fallita e nuovo tentativo, pulizia delle
+  sole cache yapg dello scope corrente e degrado silenzioso con API assente,
+  registrazione rifiutata, contesto non sicuro o worker bloccato.
 - **12/12 test Python superati**, per normalizzazione, scarto di composti e
   punteggiatura, deduplicazione delle frequenze, classificazione delle forme
   flesse, sensi offensivi, uso raro, esclusioni e ordinamento deterministico.
-- **Ispezione visiva manuale** degli screenshot Chromium dei temi chiaro e
-  scuro, a dimensioni desktop e mobile. Sono stati controllati gerarchia,
-  leggibilità, assenza di ritagli e comportamento dei pulsanti.
 - La copia reale è stata verificata in Chromium con i permessi clipboard; il
-  contenuto letto dal test coincide con la password mostrata. Il test è
-  l’unico punto in cui viene chiamato `readText`, non l’app.
+  contenuto letto dal test coincide con la password mostrata, anche offline. Il
+  test è l’unico punto in cui viene chiamato `readText`, non l’app.
 
-Non sono stati eseguiti, e quindi non vengono dichiarati: un audit WCAG
-completo, una prova manuale con VoiceOver/NVDA, test su Firefox, WebKit/Safari o
-dispositivi fisici, un audit di sicurezza indipendente e una verifica dal vivo
-su GitHub Pages. I test ripetuti verificano invarianti e flussi, non dimostrano
-da soli la sicurezza crittografica. Non sono stati usati test statistici come
+Non sono stati eseguiti in questa consegna, e quindi non vengono dichiarati:
+l’installazione e la riapertura in finestra autonoma su Chrome Android, Safari
+iOS/iPadOS o Chromium/Safari desktop supportati; un test su un dispositivo
+fisico; l’ispezione visiva manuale, che era stata svolta sulla versione 1.0.0 e
+non è stata ripetuta perché CSS e struttura visibile non sono cambiati; un audit
+WCAG completo; una prova manuale con VoiceOver/NVDA; test su Firefox o
+WebKit/Safari; un audit di sicurezza indipendente; una verifica dal vivo su
+GitHub Pages. I test ripetuti verificano invarianti e flussi, non dimostrano da
+soli la sicurezza crittografica e un manifest valido non prova l’installazione
+nel pannello reale del browser. Non sono stati usati test statistici come
 sostituto dell’ispezione dell’algoritmo.
 
 ## Pubblicazione su GitHub Pages
 
 Il sito non richiede compilazione. I percorsi sono relativi e sono stati
-provati serviti sotto un prefisso `/yapg/`.
+provati serviti sotto i prefissi `/yapg/` e `/altro/`; la PWA richiede HTTPS,
+tranne che su `localhost` per lo sviluppo. File mancanti, MIME inadatti, cache
+del browser o un host che non serve il worker non bloccano la pagina online.
 
 1. Mettere il contenuto del progetto in un repository pubblico, con
    `index.html` nella radice del branch di pubblicazione.
@@ -389,10 +477,11 @@ sottocartella è stata fatta con un server statico locale; una pubblicazione
 GitHub Pages reale resta da controllare dopo il primo deploy.
 
 Se si vuole che il sito pubblico contenga soltanto i file di runtime, pubblicare
-una copia con `index.html`, `css/`, `js/`, `dictionaries/` e `favicon.svg`.
-Distribuire la radice dell’intero progetto rende raggiungibili anche test,
-strumenti e questa documentazione, ma non introduce pagine o funzioni
-dell’interfaccia.
+una copia con `index.html`, `manifest.webmanifest`, `sw.js`, `css/`, `js/`,
+`dictionaries/`, `icons/` e `favicon.svg`. Distribuire la radice dell’intero
+progetto rende raggiungibili anche test, strumenti e questa documentazione, ma
+non introduce pagine o funzioni dell’interfaccia. Il worker deve restare alla
+radice pubblicata, accanto a `index.html`.
 
 ## Licenze e decisioni aperte
 
@@ -413,7 +502,13 @@ dell’interfaccia.
   massimo e non modifica automaticamente la password per soddisfare policy
   esterne.
 - Il modello di privacy non può controllare log dell’hosting, cache del browser,
-  estensioni, software del dispositivo o cronologia degli appunti.
+  estensioni, software del dispositivo o cronologia degli appunti. La cache PWA
+  è volutamente persistente e può essere rimossa dal browser.
+- Installabilità, controlli di aggiornamento e disponibilità offline dipendono da
+  browser, sistema operativo, HTTPS e spazio concesso. Non tutti i browser
+  installano web app; yapg non aggiunge un proprio invito e non può segnalare in
+  pagina se la preparazione o l’attivazione siano avvenute. Senza una cache
+  completa la riapertura offline fallisce come un sito non disponibile.
 - La sicurezza dipende dall’implementazione Web Crypto del browser e
   dall’integrità dei file statici serviti. Se Web Crypto manca o fallisce non
   esiste un’alternativa.

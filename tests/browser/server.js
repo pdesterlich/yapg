@@ -7,7 +7,9 @@ const MIME = {
   '.css': 'text/css; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
   '.svg': 'image/svg+xml',
+  '.png': 'image/png',
   '.json': 'application/json; charset=utf-8',
+  '.webmanifest': 'application/manifest+json; charset=utf-8',
 };
 
 /**
@@ -16,22 +18,36 @@ const MIME = {
  * site. Development test helper only.
  */
 export async function startStaticServer(root, prefix = '/yapg/') {
+  const prefixes = (Array.isArray(prefix) ? prefix : [prefix]).map((value) => (
+    value.endsWith('/') ? value : `${value}/`
+  ));
+  let activeRoot = path.resolve(root);
+  const requests = [];
   const server = createServer(async (request, response) => {
     try {
       const url = new URL(request.url, 'http://127.0.0.1');
-      if (!url.pathname.startsWith(prefix)) {
+      requests.push({
+        method: request.method,
+        pathname: url.pathname,
+        search: url.search,
+      });
+      const requestPrefix = prefixes.find((value) => url.pathname.startsWith(value));
+      if (requestPrefix === undefined) {
         response.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' });
         response.end('Not found');
         return;
       }
 
-      let relative = decodeURIComponent(url.pathname.slice(prefix.length));
+      let relative = decodeURIComponent(url.pathname.slice(requestPrefix.length));
       if (relative === '' || relative.endsWith('/')) {
         relative += 'index.html';
       }
 
-      const file = path.resolve(root, relative);
-      if (file !== path.join(root, 'index.html') && !file.startsWith(`${root}${path.sep}`)) {
+      const file = path.resolve(activeRoot, relative);
+      if (
+        file !== path.join(activeRoot, 'index.html') &&
+        !file.startsWith(`${activeRoot}${path.sep}`)
+      ) {
         response.writeHead(403, { 'content-type': 'text/plain; charset=utf-8' });
         response.end('Forbidden');
         return;
@@ -55,10 +71,16 @@ export async function startStaticServer(root, prefix = '/yapg/') {
     server.listen(0, '127.0.0.1', resolve);
   });
   const { port } = server.address();
+  const origin = `http://127.0.0.1:${port}`;
   return {
     server,
-    baseURL: `http://127.0.0.1:${port}${prefix}`,
-    origin: `http://127.0.0.1:${port}`,
+    baseURL: `${origin}${prefixes[0]}`,
+    urls: Object.fromEntries(prefixes.map((value) => [value, `${origin}${value}`])),
+    origin,
+    requests,
+    setRoot(nextRoot) {
+      activeRoot = path.resolve(nextRoot);
+    },
     async close() {
       await new Promise((resolve) => server.close(resolve));
     },

@@ -15,6 +15,7 @@ const RUNTIME_CODE = [
   'js/generator.js',
   'js/i18n.js',
   'js/languages.js',
+  'js/pwa.js',
 ];
 
 async function runtimeFiles() {
@@ -35,7 +36,6 @@ test('production runtime contains no insecure randomness, storage, network APIs,
     [/\bsessionStorage\b/g, 'sessionStorage'],
     [/\bindexedDB\b/g, 'indexedDB'],
     [/document\.cookie/g, 'document.cookie'],
-    [/\bserviceWorker\b/g, 'serviceWorker'],
     [/\bcaches\s*\./g, 'Cache API'],
     [/\bfetch\s*\(/g, 'fetch()'],
     [/\bXMLHttpRequest\b/g, 'XMLHttpRequest'],
@@ -76,11 +76,15 @@ test('the HTML declares a restrictive CSP and uses only relative resources', asy
     "object-src 'none'",
     "base-uri 'none'",
     "form-action 'none'",
+    "worker-src 'self'",
+    "manifest-src 'self'",
   ]) {
     assert.ok(csp.split(';').map((part) => part.trim()).includes(directive), directive);
   }
   assert.equal(csp.includes('unsafe-inline'), false);
   assert.equal(csp.includes('unsafe-eval'), false);
+  assert.equal(csp.includes("worker-src 'none'"), false);
+  assert.equal(csp.includes("manifest-src 'none'"), false);
 
   const resources = [...html.matchAll(/\b(?:src|href)="([^"]+)"/g)].map((match) => match[1]);
   assert.ok(resources.length >= 3);

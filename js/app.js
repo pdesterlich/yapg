@@ -12,6 +12,7 @@ import {
   text,
 } from './i18n.js';
 import { loadAllDictionaries } from './languages.js';
+import { registerPwa } from './pwa.js';
 
 const COPY_CONFIRMATION_MS = 4000;
 
@@ -353,6 +354,9 @@ async function start() {
   });
 
   attemptGeneration();
+  // Optional and intentionally unawaited: generation and all existing
+  // behaviour must never wait for installation or activation of the worker.
+  registerPwa();
 }
 
 start().catch(() => {

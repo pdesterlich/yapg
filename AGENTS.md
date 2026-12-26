@@ -24,8 +24,9 @@ i requisiti.
 - yapg sta per **Yet Another Password Generator**. Il nome `yapg` è sempre
   minuscolo; l’espansione inglese è invariabile.
 - È una singola pagina statica HTML5, CSS3 e JavaScript nativo, pubblicabile
-  senza build anche sotto un percorso `/repository/`. Non introdurre framework,
-  backend, build obbligatoria, database, account o servizi remoti.
+  senza build anche sotto un percorso `/repository/` e installabile come PWA
+  progressiva. Non introdurre framework, backend, build obbligatoria, database,
+  account o servizi remoti.
 - Le lingue supportate sono Italiano, English, Français, Deutsch ed Español. Ogni
   interfaccia deve avere il dizionario della stessa lingua.
 - La password ha cinque blocchi `ParolaNumero` separati da quattro trattini:
@@ -53,13 +54,18 @@ i requisiti.
 - Non inserire la password in aree live. Deve essere selezionabile e accessibile
   su richiesta; le regioni live contengono solo stati ed errori.
 - Solo la password corrente risiede nello stato volatile necessario. Nessun
-  cookie, `localStorage`, `sessionStorage`, IndexedDB, Cache API, service
-  worker, cronologia o persistenza della lingua. Nessuna password in URL, log,
-  errori, telemetria o query string.
+  cookie, `localStorage`, `sessionStorage`, IndexedDB, cronologia o persistenza
+  della lingua. La sola Cache Storage ammessa è quella descritta sotto, gestita
+  dal service worker e contenente esclusivamente asset pubblici in elenco.
+  Nessuna password, password precedente, appunto, lingua, preferenza o
+  messaggio applicativo entra nella cache, in URL, log, errori, telemetria o
+  query string. Il worker non legge DOM, stato o appunti e non ascolta messaggi.
 - Tutte le risorse di runtime sono locali e vengono caricate all’inizializzazione,
-  compresi i cinque dizionari. Dopo il caricamento non devono partire richieste
-  per generare, cambiare lingua o copiare. Non introdurre CDN, font remoti,
-  tracker, API o risorse esterne. Mantieni i percorsi relativi e la CSP.
+  compresi i cinque dizionari. Oltre a quelle autonome del browser, sono ammesse
+  solo le richieste di sola lettura necessarie al worker per preparare o
+  aggiornare gli asset locali in elenco. Dopo il caricamento non devono partire
+  richieste per generare, cambiare lingua o copiare. Non introdurre CDN, font
+  remoti, tracker, API o risorse esterne. Mantieni i percorsi relativi e la CSP.
 - Generare sostituisce la password senza copiarla; un cambio effettivo di lingua
   localizza l’interfaccia, invalida la conferma e genera nel nuovo dizionario.
   Selezionare la lingua già attiva non è un cambio effettivo.
@@ -86,16 +92,35 @@ i requisiti.
 - [`js/app.js`](js/app.js): unico orchestratore di stato volatile, eventi, errori,
   conferme, timer e protezione dagli esiti asincroni obsoleti. Non spostare qui
   l’algoritmo di generazione.
+- [`js/pwa.js`](js/pwa.js): soltanto la registrazione best-effort del worker,
+  chiamata senza attenderla dopo la prima generazione. Non deve contenere stato,
+  generazione, DOM o gestione degli errori visibili. API assente, contesto non
+  sicuro e rifiuto della registrazione sono silenziosi.
+- [`sw.js`](sw.js): worker autonomo per la preparazione e il servizio della sola
+  shell pubblica elencata esplicitamente. Non importa codice applicativo e non
+  usa DOM, Clipboard, storage, messaggi o generatore. Installa una revisione
+  solo dopo aver ottenuto tutti gli asset in una cache nuova; se fallisce,
+  elimina solo quella nuova e lascia intatta la precedente. In attivazione pulisce
+  solo le proprie cache obsolete dello stesso scope. Non usare `skipWaiting`,
+  `clients.claim`, ricariche o controlli di aggiornamento propri. Per ogni
+  modifica a un asset in elenco occorre incrementare la revisione esplicita.
+- [`manifest.webmanifest`](manifest.webmanifest), `icons/` e i collegamenti in
+  `index.html`: identità, avvio, ambito e icone sono relativi all’app e devono
+  funzionare anche in una sottocartella. Le icone PNG derivano dal marchio del
+  favicon; il generatore locale in `tools/icons/` non è un requisito di runtime
+  né di pubblicazione. La CSP consente soltanto manifest e worker propri.
 - [`index.html`](index.html) e [`css/style.css`](css/style.css): struttura e
   presentazione. Usa `textContent`, non HTML costruito da dati, e non ricorrere a
   `eval`, `innerHTML` o script inline. Mantieni tema automatico, focus visibile,
   target touch, contrasti, wrapping senza overflow, `prefers-reduced-motion`,
   avviso `noscript` e lingua del documento.
-- Le icone sono SVG locali; i font sono pile di sistema. L’obiettivo è WCAG 2.2 AA,
-  ma non dichiarare conformità piena senza prove; distingui test automatici,
-  controlli manuali e verifiche non eseguite.
+- Le icone dell’interfaccia sono SVG locali; quelle PWA sono PNG locali derivati
+  dal marchio. I font sono pile di sistema. L’obiettivo è WCAG 2.2 AA, ma non
+  dichiarare conformità piena senza prove; distingui test automatici, controlli
+  manuali e verifiche non eseguite.
 - Playwright è una dipendenza solo di sviluppo. Non aggiungere dipendenze runtime o
-  un build obbligatorio senza necessità e approvazione.
+  un build obbligatorio senza necessità e approvazione. Nessun controllo o invito
+  all’installazione o all’aggiornamento deve comparire nell’interfaccia.
 
 ## Dizionari, lingue e licenze
 

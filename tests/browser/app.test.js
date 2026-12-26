@@ -202,6 +202,29 @@ async function readCurrentPassword(page, language) {
   return { password, ...parsed };
 }
 
+async function waitForPwaShell(page) {
+  const deadline = Date.now() + 15000;
+  while (Date.now() < deadline) {
+    const ready = await page.evaluate(async () => {
+      const registration = await navigator.serviceWorker.getRegistration();
+      if (registration?.active?.state !== 'activated') {
+        return false;
+      }
+      const names = await caches.keys();
+      if (names.length !== 1) {
+        return false;
+      }
+      const cache = await caches.open(names[0]);
+      return (await cache.keys()).length === 19;
+    });
+    if (ready) {
+      return;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  assert.fail('the PWA shell was not ready');
+}
+
 async function localizedChrome(page, language) {
   assert.equal(await page.evaluate(() => document.documentElement.lang), language);
   assert.equal(await page.title(), text(language, 'pageTitle'));
@@ -684,11 +707,12 @@ test('with JavaScript disabled the page shows no example password and explains t
   );
 });
 
-test('after initialisation no action makes a request, no password reaches URLs or logs, and no application storage exists', async (t) => {
+test('after the PWA shell is ready no action makes a request, no password reaches URLs or logs, and no application data storage exists', async (t) => {
   const { page, pageErrors, consoleMessages, requests } = await openApp(t, {
     initScripts: [installClipboardMock],
   });
   const generated = [];
+  await waitForPwaShell(page);
 
   const initialPaths = requests.map((url) => new URL(url).pathname);
   for (const required of [
@@ -698,6 +722,7 @@ test('after initialisation no action makes a request, no password reaches URLs o
     '/yapg/js/generator.js',
     '/yapg/js/i18n.js',
     '/yapg/js/languages.js',
+    '/yapg/js/pwa.js',
     '/yapg/dictionaries/it.js',
     '/yapg/dictionaries/en.js',
     '/yapg/dictionaries/fr.js',
@@ -760,8 +785,8 @@ test('after initialisation no action makes a request, no password reaches URLs o
     session: 0,
     cookie: '',
     indexedDB: 0,
-    caches: 0,
-    serviceWorkers: 0,
+    caches: 1,
+    serviceWorkers: 1,
   });
   assert.equal(await page.evaluate(() => window.__clipboardMock.reads), 0);
 });
