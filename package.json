@@ -1,6 +1,6 @@
 {
   "name": "yapg",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "private": true,
   "description": "Yet Another Password Generator — static browser application",
   "license": "MIT",

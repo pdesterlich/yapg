@@ -1,74 +1,107 @@
 # yapg — Yet Another Password Generator
 
-**yapg** è una pagina web statica che genera una password leggibile composta da
-cinque parole della lingua selezionata, ciascuna seguita da una cifra distinta.
-Funziona interamente nel browser, senza account, backend, dipendenze runtime,
-font remoti o analytics. Può essere installata come PWA e, dopo una prima visita
-riuscita, riaprire offline una copia completa dell’app.
+**yapg** è una pagina web statica che genera password in due modalità: da
+parole della lingua selezionata, ciascuna seguita da un numero, oppure da
+caratteri casuali. Funziona interamente nel browser, senza account, backend,
+dipendenze runtime, font remoti o analytics. Può essere installata come PWA e,
+dopo una prima visita riuscita, riaprire offline una copia completa dell’app.
 
 Il nome e l’espansione inglese sono invariabili: **yapg**, **Yet Another
 Password Generator**.
 
-Versione 1.1.0 — 26 dicembre 2026. Stato: implementato e verificato in locale,
+Versione 1.2.0 — 26 dicembre 2026. Stato: implementato e verificato in locale,
 con service worker reali; l’installazione in finestra autonoma non è stata
 provata su un dispositivo reale. Non pubblicato online. Il codice è distribuito
 con licenza MIT; i dizionari con licenza CC BY-SA 4.0.
 
 ## Cosa fa
 
-- Genera una password come `Parola3-Altra7-...`, più precisamente cinque blocchi
-  `ParolaNumero` separati da quattro trattini ASCII.
-- Sceglie cinque parole canoniche distinte dal dizionario della lingua attiva e
-  cinque cifre distinte da 0 a 9, in due estrazioni separate.
-- Mostra il conteggio letterale di tutti i caratteri, compresi cifre e trattini.
+- Offre la modalità **Parole**, predefinita, con 1–20 parole (5 di default) e
+  1–5 cifre per parola (1 di default). I blocchi sono separati da trattini
+  ASCII; parole e numeri completi sono distinti all’interno della password.
+- Offre la modalità **Caratteri casuali** con 8–128 caratteri (20 di default),
+  simboli inclusi di default. Senza simboli restano obbligatorie maiuscole,
+  minuscole e cifre; con i simboli si aggiunge la relativa classe. Le
+  ripetizioni sono ammesse.
+- Mostra il conteggio letterale di tutti i caratteri, compresi cifre, simboli e
+  trattini.
 - Offre un pulsante primario **Genera**, un secondario **Copia** e un selettore
   per Italiano, English, Français, Deutsch ed Español.
-- Genera automaticamente la prima password e ne genera una nuova al cambio
-  effettivo di lingua e a ogni pressione di Genera.
-- Non offre cronologia, verifica di password, configuratori di lunghezza,
-  selettore di tema, modalità alternative o generazione multipla.
+- Genera automaticamente la prima password e ne genera una nuova quando una
+  modalità o un parametro valido viene applicato, al cambio effettivo di lingua
+  e a ogni pressione di Genera. Non serve un altro pulsante di conferma.
+- Non offre cronologia, verifica di password, selettore di tema, modalità
+  diverse da queste due o generazione multipla.
 - Non copia automaticamente: la scrittura negli appunti avviene solo dopo un
   clic o un’attivazione da tastiera di Copia.
 - Non usa `Math.random()` né fallback insicuri. Se Web Crypto non è disponibile
   o la generazione fallisce, non viene mostrata una password.
+- Non memorizza lingua, modalità o parametri: un nuovo caricamento torna a
+  Parole con 5 parole, 1 cifra per parola, 20 caratteri e simboli inclusi.
 - Offre manifest e icone installabili e, dopo una preparazione offline riuscita,
   può essere riaperta senza rete. Installazione e aggiornamenti dipendono dai
   controlli del browser o del sistema: yapg non aggiunge pulsanti o avvisi.
 
 ## Formato, generazione e casualità
 
-Ogni blocco è una parola con iniziale maiuscola, resto in lettere minuscole
-ASCII e una sola cifra ASCII. Le parole hanno almeno cinque lettere e non si
-applica alcun limite massimo.
+In modalità Parole, con `W` parole e `k` cifre per parola, ogni blocco è una
+parola con iniziale maiuscola seguita, senza separatore, da un numero di
+esattamente `k` cifre ASCII. Tra i blocchi c’è un solo trattino ASCII. Le
+parole hanno almeno cinque lettere e non si applica alcun limite massimo. Sono
+ammessi zeri iniziali e cifre ripetute; a essere distinte sono le parole e le
+intere sequenze numeriche di `k` cifre. Con `M = 10^k` la configurazione è
+valida solo se `W ≤ M`; non viene corretta automaticamente se è impossibile.
+Negli intervalli disponibili questo accade quando si scelgono più di 10 parole
+con una sola cifra.
 
-Regex strutturale:
+Con `W` e `k` validi la forma strutturale, ancorata all’intera stringa, è:
 
 ```regex
-^[A-Z][a-z]{4,}[0-9](?:-[A-Z][a-z]{4,}[0-9]){4}$
+^[A-Z][a-z]{4,}[0-9]{k}(?:-[A-Z][a-z]{4,}[0-9]{k}){W-1}$
 ```
 
-La regex non è l’unico controllo. `js/generator.js` verifica anche che la
-corrispondenza copra l’intera stringa senza ritorni a capo o residui, che le
-cinque parole in forma minuscola siano distinte e presenti nel dizionario, che
-le cinque cifre siano distinte, che i separatori siano esattamente quattro e
-che la lunghezza sia almeno 34. La lunghezza mostrata è `password.length`.
+La regex non è l’unico controllo. `js/generator.js` verifica l’intera stringa
+senza residui, il numero di blocchi e di separatori, l’appartenenza delle parole
+in forma canonica al dizionario, il numero esatto di cifre, l’unicità delle
+parole e dei numeri completi e la lunghezza ricostruita. Non tronca e non limita
+la lunghezza di una singola parola. La lunghezza mostrata è `password.length`.
 
 Procedura:
 
 1. i cinque dizionari vengono importati e ciascuno viene validato una volta;
    la validazione controlla tipo, numero (2.000–4.000), unicità, ASCII
    minuscolo e lunghezza minima di cinque lettere;
-2. cinque parole distinte vengono estratte senza reinserimento con un
+2. configurazione, dizionario e condizione `W ≤ 10^k` vengono verificati
+   prima di estrarre;
+3. `W` parole distinte vengono estratte senza reinserimento con un
    Fisher–Yates parziale su una copia, senza mutare il dizionario;
-3. cinque cifre distinte vengono estratte separatamente da una copia di 0–9;
-4. si applica la maiuscola solo alla prima lettera e si uniscono i blocchi con
-   il trattino ASCII;
-5. l’intera password viene ricontrollata e restituita. Il modulo non conserva
+4. separatamente vengono estratti `W` interi distinti da `0` a `10^k−1` e
+   rappresentati con esattamente `k` cifre, compresi gli zeri iniziali;
+5. si associa ogni parola al numero nella stessa posizione, si applica la
+   maiuscola solo alla prima lettera e si uniscono i blocchi con il trattino;
+6. l’intera password viene ricontrollata e restituita. Il modulo non conserva
    password.
+
+In modalità Caratteri casuali la password è un’unica sequenza di esattamente
+`L` caratteri, senza separatori. L’alfabeto senza simboli comprende 26
+maiuscole ASCII, 26 minuscole ASCII e 10 cifre (62 caratteri). Con i simboli
+aggiunge esattamente i 24 caratteri ASCII
+`!@#$%^&*()-_=+[]{};:,.?/` (86 caratteri). Sono richieste almeno una
+maiuscola, una minuscola, una cifra e, quando abilitati, almeno un simbolo. Non
+è richiesta la presenza di ogni singolo simbolo e le ripetizioni sono ammesse.
+
+L’estrazione casuale campiona prima l’intera sequenza di `L` caratteri in modo
+uniforme. Se manca una classe obbligatoria scarta **tutta** la sequenza e
+ricomincia, senza aggiungere, sostituire, spostare o correggere caratteri. Ogni
+sequenza valida ha lo stesso peso. L’intero ciclo ha un tetto di 1.024 tentativi
+per non restare bloccati con una sorgente patologica: superato il tetto la
+generazione fallisce e non restituisce una password parziale. La modalità
+Caratteri casuali non usa né consulta i dizionari; questi restano comunque
+caricati e preparati offline come risorsa dell’app.
 
 L’estrazione di un intero uniforme in `[0, n)` è in `randomInt()`: usa un
 `Uint32Array(1)` riempito da Web Crypto, calcola
-`L = floor(2³² / n) × n`, scarta i valori maggiori o uguali a `L` e applica il
+`limite = floor(2³² / n) × n`, scarta i valori maggiori o uguali al limite e applica il
 modulo soltanto ai valori accettati. `n` deve essere un intero in `1..2³²`. Il
 ciclo di rifiuto ha un tetto di 1.024 tentativi per evitare di restare bloccati
 davanti a una sorgente guasta; superato il tetto la generazione fallisce. Il
@@ -82,9 +115,9 @@ la copia disabilitata. Genera può essere ritentato esplicitamente.
 
 ### Entropia teorica
 
-Per `N` parole equiprobabili e cinque cifre distinte:
-
-`P(N,5) × P(10,5)`, con `P(10,5) = 30.240`.
+In modalità Parole, con `N` parole equiprobabili, `W` parole distinte e `k`
+cifre per parola, le combinazioni sono `P(N,W) × P(10^k,W)`, dove `P(n,r)` è
+il numero di disposizioni. Con `W=5` e `k=1`, `P(10,5) = 30.240`:
 
 | Parole per dizionario | Entropia ideale |
 |---:|---:|
@@ -92,10 +125,17 @@ Per `N` parole equiprobabili e cinque cifre distinte:
 | 3.000 | 72,63 bit |
 | 4.000 | 74,71 bit |
 
-Le maiuscole iniziali e i trattini sono fissi e non aggiungono entropia. Il
-valore presuppone estrazioni uniformi, indipendenti e senza reinserimento,
-Web Crypto integro e dati integri. Non è una garanzia contro ogni minaccia e
-non viene mostrato in interfaccia. I dizionari sono pubblici.
+In modalità Caratteri casuali, con `L` caratteri e alfabeto di `A` caratteri,
+non tutte le `A^L` sequenze sono ammesse: il numero di quelle valide si ottiene
+per inclusione–esclusione sulle classi obbligatorie e l’entropia ideale è il
+logaritmo in base 2 di quel numero. Le classi hanno dimensioni 26, 26, 10 e,
+con i simboli, 24.
+
+Le maiuscole iniziali, i trattini e i numeri formattati non aggiungono entropia
+oltre alle scelte descritte. Questi valori presuppongono estrazioni uniformi,
+Web Crypto integro e dati integri; non sono una garanzia contro ogni minaccia,
+possono diminuire con parametri piccoli e non vengono mostrati né impediscono
+configurazioni valide. I dizionari sono pubblici.
 
 ## Privacy e sicurezza
 
@@ -105,17 +145,17 @@ non viene mostrato in interfaccia. I dizionari sono pubblici.
   URL locali esplicitamente elencati. Il browser può autonomamente controllare
   manifest, worker e aggiornamenti e, se lo prevede, contattare propri servizi.
   Non vengono usati CDN, font remoti, analytics, tracker, API o beacon.
-- Generare, cambiare lingua e tentare la copia non avviano fetch, XHR o altre
-  richieste, anche dopo il caricamento iniziale. Una CSP dichiarata in
+- Generare, cambiare lingua, modalità o parametri e tentare la copia non avviano
+  fetch, XHR o altre richieste, anche dopo il caricamento iniziale. Una CSP dichiarata in
   `index.html` consente solo risorse proprie, `manifest-src 'self'` e
   `worker-src 'self'`, e imposta `connect-src 'none'`.
-- Nessun cookie, `localStorage`, `sessionStorage`, IndexedDB, cronologia o
-  preferenza linguistica viene usato dall’app. L’unica eccezione è la Cache
+- Non vengono usati cookie, `localStorage`, `sessionStorage`, IndexedDB,
+  cronologia, lingua, modalità o parametri dall’app. L’unica eccezione è la Cache
   Storage del service worker, che contiene soltanto l’elenco chiuso di asset
   pubblici dell’app: pagina, CSS, moduli, tutti i dizionari, favicon, manifest e
   icone. Il suo nome `yapg-shell-…` include lo scope e una revisione esplicita.
   La cache non contiene il worker, risposte generate, URL con query, risorse
-  esterne, password, appunti, lingua scelta, statistiche o altri dati dell’utente.
+  esterne, password, appunti, lingua, modalità, parametri, statistiche o altri dati dell’utente.
   Al ricaricamento la lingua viene ancora decisa dal browser.
 - Il service worker non importa il generatore, non accede al DOM, allo stato
   dell’app o agli appunti e non ascolta messaggi. Serve solo le voci in elenco e
@@ -125,8 +165,9 @@ non viene mostrato in interfaccia. I dizionari sono pubblici.
   nella cache.
 - Non ci sono URL, form, query string, navigazioni o log applicativi che
   contengano la password. Lo stato volatile dell’app contiene la password
-  corrente, la lingua, i dizionari validati e contatori per gestire gli esiti
-  asincroni della copia. Un’operazione di scrittura già affidata al browser può
+  corrente, la lingua, la modalità, i valori confermati delle due modalità, i
+  dizionari validati e contatori per gestire gli esiti asincroni della copia.
+  Un’operazione di scrittura già affidata al browser può
   trattenerne il testo fino al completamento, come richiesto dall’API.
 - La password viene inserita nel DOM con `textContent`, mai con HTML costruito da
   dati. Non sono usati `eval`, `innerHTML` o codice remoto. Al caricamento sono
@@ -139,9 +180,10 @@ non viene mostrato in interfaccia. I dizionari sono pubblici.
 - Se la Clipboard API è assente, la scrittura viene negata o lancia un errore,
   l’utente vede un messaggio localizzato e può selezionare la password per la
   copia manuale. Non esiste un fallback a `execCommand`.
-- Se un dizionario è mancante o non valido, non viene mostrata una vecchia
-  password e Copia viene disabilitato; il selettore resta utilizzabile per
-  scegliere una lingua valida.
+- Se un dizionario è mancante o non valido, la modalità Parole non mostra una
+  vecchia password e Copia viene disabilitato. Lingua, campi e modalità
+  Caratteri casuali restano utilizzabili; la generazione casuale non consulta i
+  dizionari.
 
 La privacy riguarda la password e l’app. Il server di hosting riceve le normali
 richieste dei file statici e può registrare metadati di accesso. Il browser
@@ -152,15 +194,21 @@ o dati che il browser può ricevere per installazione e aggiornamenti.
 
 ### Errori e stati
 
+- **Configurazione non valida:** un valore mancante, non intero o fuori
+  intervallo, oppure `W > 10^k`, produce errori localizzati associati ai campi,
+  rimuove la password e disabilita Genera e Copia senza correggere i valori.
+  Appena la configurazione torna valida si genera una nuova password; anche
+  lingua, modalità e controlli restano utilizzabili nel frattempo.
 - **Web Crypto assente:** errore localizzato, nessuna password, Genera e Copia
-  disabilitati; il selettore lingua resta attivo.
+  disabilitati; selettore lingua, modalità e campi restano attivi.
 - **Errore della sorgente casuale o dell’invariante:** la password e il
   conteggio vengono rimossi, Copia viene disabilitato, l’errore è localizzato;
-  un nuovo tentativo esplicito di Genera è ancora possibile se il dizionario è
-  valido.
-- **Dizionario mancante/non valido:** errore localizzato, nessuna password,
-  Genera e Copia disabilitati; scegliendo una lingua con un dizionario valido la
-  generazione riparte.
+  un nuovo tentativo esplicito di Genera è ancora possibile se configurazione e
+  risorsa richiesta sono valide.
+- **Dizionario mancante/non valido:** in modalità Parole errore localizzato,
+  nessuna password, Genera e Copia disabilitati. Scegliere una lingua valida
+  oppure passare a Caratteri casuali fa ripartire la generazione; nel frattempo
+  lingua, modalità e campi restano utilizzabili.
 - **Clipboard assente, negata o eccezione:** errore localizzato, password
   invariata e selezionabile, nessuna conferma.
 - **JavaScript disabilitato:** un avviso in tutte e cinque le lingue spiega che
@@ -184,13 +232,28 @@ occupa quasi tutta la larghezza con margini interni, controlli alti almeno
 44 px e pulsanti impilati; quando c’è spazio i pulsanti sono affiancati. La
 password usa un font monospaziato, può andare a capo con `overflow-wrap:
 anywhere`, non ha ellissi, altezze massime o scroll orizzontale e non viene
-alterata nel testo. Anche una parola di 1.200 lettere viene mostrata per intero.
+alterata nel testo. Anche una parola di 1.200 lettere, 20 parole con 5 cifre
+ciascuna o 128 caratteri casuali vengono mostrati per intero.
+
+Fra titolo e password un gruppo compatto offre il selettore a radio button
+Parole/Caratteri casuali, i campi numerici pertinenti con etichetta e intervallo
+visibile, e la casella dei simboli. Sono controlli nativi; i pannelli nascosti
+non sono raggiungibili da tastiera e i valori dell’altra modalità restano in
+memoria. Su mobile i campi si impilano. Le etichette e i testi di aiuto sono
+tradotti in tutte e cinque le lingue. Un valore numerico si applica quando è
+confermato (cambio del campo, uscita, Invio o passo numerico), non a ogni tasto
+intermedio; radio e casella si applicano al cambiamento. Il focus non viene
+spostato dalla rigenerazione.
 
 L’area della password è un testo selezionabile e raggiungibile da tastiera con
 un’etichetta collegata. Non è un’area live e non viene annunciata
-automaticamente. La regione live `role="status"` contiene soltanto conferme ed
-errori; la copia riuscita sparisce dopo quattro secondi. I messaggi di errore
-restano finché un’azione pertinente non li sostituisce.
+automaticamente. Le regioni live `role="status"` contengono soltanto conferme,
+errori di configurazione e problemi operativi, mai la password. Gli errori di
+configurazione restano in un messaggio visibile collegato tramite
+`aria-describedby` ai controlli interessati, che hanno anche `aria-invalid`;
+per `W > 10^k` sono segnalati entrambi i campi. La copia riuscita sparisce dopo
+quattro secondi; gli errori di configurazione restano finché la configurazione
+non torna valida o cambia la modalità.
 
 Sono obiettivi di progetto WCAG 2.2 AA: struttura semantica, etichette
 accessibili, ordine di tabulazione naturale, focus visibile, contrasti, target
@@ -206,8 +269,8 @@ AGENTS.md                           memoria operativa e vincoli per chi modifica
 index.html                         pagina unica; contenuto iniziale nascosto finché pronto
 manifest.webmanifest               nome, avvio, ambito, colori e icone PWA relativi
 css/style.css                      tema chiaro/scuro, layout e stati
-js/app.js                          stato volatile, eventi, language switch, copia, errori
-js/generator.js                    validazione, campionamento, generazione e invarianti
+js/app.js                          modalità, valori, eventi, lingua, copia, errori e gare
+js/generator.js                    costanti condivise, validazione, due generatori e invarianti
 js/i18n.js                         cinque cataloghi di messaggi, scelta lingua, plurali
 js/languages.js                    caricamento locale dei dizionari
 js/pwa.js                          registrazione silenziosa e non bloccante del worker
@@ -223,7 +286,7 @@ tools/icons/                       generatore offline delle icone, non usato a r
 licenses/CC-BY-SA-4.0.txt          testo integrale della licenza dei dati
 LICENSE                            testo della licenza MIT del codice
 THIRD_PARTY_NOTICES.md             attribuzioni e modifiche ai dati
-_docs/                             specifica e prompt di riferimento, invariati
+_docs/                             specifica (solo riga di stato aggiornata) e prompt storici invariati
 package.json, pnpm-lock.yaml       dipendenze solo di sviluppo per i test browser
 ```
 
@@ -262,8 +325,9 @@ CSS, tutti i moduli, tutti e cinque i dizionari, manifest, favicon e icone. Solo
 un insieme completo rende disponibile una versione. La pagina già aperta non
 viene presa in controllo con la forza: dopo la preparazione, chiusa e riaperta,
 la radice della pubblicazione e `index.html` possono essere serviti dalla cache
-anche senza rete. Lì funzionano generazione, cambio lingua e copia con gli stessi
-requisiti, messaggi e autorizzazioni del browser. Se la preparazione non è mai
+anche senza rete. Lì funzionano entrambe le modalità, il cambio di parametri,
+il cambio lingua e la copia con gli stessi requisiti, messaggi e autorizzazioni
+del browser. Se la preparazione non è mai
 riuscita o la cache è stata rimossa, senza rete l’apertura fallisce come per un
 normale sito; non c’è una pagina o una password offline simulata.
 
@@ -408,46 +472,59 @@ Playwright e non fa parte dell’avvio né della pubblicazione del sito.
 
 ### Esiti effettivamente eseguiti — 26 dicembre 2026
 
-Ambiente: Node.js 24.22.3, Python 3.15.2, Playwright 1.66.1, Chromium headless
+Ambiente: Node.js 24.22.3, Python 3.12.14, Playwright 1.66.1, Chromium headless
 161.0.8219.4 su macOS. Comando principale: `pnpm test`.
 
-- **69/69 test Node superati**, in circa 28 s: 36 test unitari e 33 test browser.
-  I test unitari includono 10.000 generazioni per ciascuna delle cinque lingue,
-  cioè 50.000 password validate con Web Crypto reale e un controllo
-  indipendente; nessuna password è stata stampata nei log dei test. Verificano
-  anche manifest, collegamenti relativi, PNG decodificati e proprietà delle
-  icone, elenco chiuso della cache, revisione e confini dei moduli PWA.
-- **I 20 test browser preesistenti sono superati**. Continuano a coprire tutte e
-  cinque le interfacce, preferenze regionali e ordine browser, cambio lingua,
-  Genera, conteggio, wrapping di parole enormi, layout a 320/390/768/1440 px,
-  temi chiaro/scuro, contrasti misurati, tastiera e focus, copia esatta e reale,
-  clipboard assente/negata, esiti asincroni obsoleti, Web Crypto mancante/errore,
-  dizionari mancanti/non validi, JavaScript disabilitato, richieste durante le
-  azioni, storage vietato e CSP/risorse relative sotto `/yapg/`. Ora distinguono
-  le richieste e la cache della shell PWA dalla persistenza di dati dell’utente.
+- **90/90 test Node superati**, in circa 38 s: 48 test unitari e 42 esiti browser
+  (29 test dell’applicazione, 13 esiti PWA di cui quattro subtest). I test
+  unitari includono 10.000 generazioni in modalità Parole per ciascuna delle
+  cinque lingue, cioè 50.000 password validate con Web Crypto reale e un
+  controllo indipendente; nessuna password è stata stampata nei log dei test.
+  Coprono i limiti W=1/20, k=1/5, L=8/128, zeri iniziali, cifre ripetute,
+  collisioni di numeri completi, configurazioni impossibili, la redistribuzione
+  completa delle sequenze casuali e l’uniformità verificata esaustivamente su
+  un alfabeto ridotto di test. Verificano anche manifest, collegamenti relativi,
+  PNG decodificati, elenco chiuso della cache, revisione e confini PWA.
+- **I 29 test browser dell’applicazione sono superati**. Coprono tutte e cinque
+  le interfacce e le etichette delle due modalità, preferenze regionali e ordine
+  browser, cambio lingua in entrambe le modalità, cambio modalità e parametri,
+  conferma dei campi numerici tramite Invio/uscita/passo, errore associato ai
+  campi e recupero senza correzioni, conservazione in memoria delle due
+  configurazioni e ritorno ai predefiniti, Genera, conteggio, wrapping delle
+  password massime e di parole enormi, layout a 320/390/768/1440 px, temi
+  chiaro/scuro, contrasti misurati, tastiera e focus, copia esatta e reale,
+  clipboard assente/negata, esiti asincroni obsoleti dopo generazione, lingua,
+  modalità e parametri, Web Crypto mancante/errore, dizionari mancanti/non validi
+  con casuale ancora utilizzabile, JavaScript disabilitato, richieste durante le
+  azioni, storage vietato e CSP/risorse relative sotto `/yapg/`.
 - **I 13 esiti della suite PWA browser sono superati**, con service worker e
   Cache Storage reali. Coprono manifest servito con il MIME corretto, due
   prefissi di pubblicazione sulla stessa origine, preparazione completa dei
   cinque dizionari, riapertura offline della radice e di `index.html`, tutte le
-  lingue, generazione e copia offline con permesso concesso e negato, assenza di
-  richieste durante le azioni, cache invariata e priva di password, URL con
-  query, sconosciuti o di altra origine non intercettati, cache rimossa,
-  aggiornamento completo, preparazione fallita e nuovo tentativo, pulizia delle
-  sole cache yapg dello scope corrente e degrado silenzioso con API assente,
-  registrazione rifiutata, contesto non sicuro o worker bloccato.
+  lingue, entrambe le modalità con cambio di parametri e lingua e copia offline
+  con permesso concesso e negato, assenza di richieste durante le azioni, cache
+  invariata e priva di password, URL con query, sconosciuti o di altra origine
+  non intercettati, cache rimossa, aggiornamento completo, preparazione fallita
+  e nuovo tentativo, pulizia delle sole cache yapg dello scope corrente e
+  degrado silenzioso con API assente, registrazione rifiutata, contesto non
+  sicuro o worker bloccato.
 - **12/12 test Python superati**, per normalizzazione, scarto di composti e
   punteggiatura, deduplicazione delle frequenze, classificazione delle forme
   flesse, sensi offensivi, uso raro, esclusioni e ordinamento deterministico.
 - La copia reale è stata verificata in Chromium con i permessi clipboard; il
   contenuto letto dal test coincide con la password mostrata, anche offline. Il
   test è l’unico punto in cui viene chiamato `readText`, non l’app.
+- È stato fatto un controllo visivo manuale limitato di due schermate Chromium
+  headless in italiano e tema chiaro, a 1200×900 e 390×844: impostazioni,
+  gerarchia, etichette e a capo della password erano leggibili. Non sostituisce
+  un audit visivo o un controllo su dispositivi e temi diversi.
 
 Non sono stati eseguiti in questa consegna, e quindi non vengono dichiarati:
 l’installazione e la riapertura in finestra autonoma su Chrome Android, Safari
 iOS/iPadOS o Chromium/Safari desktop supportati; un test su un dispositivo
-fisico; l’ispezione visiva manuale, che era stata svolta sulla versione 1.0.0 e
-non è stata ripetuta perché CSS e struttura visibile non sono cambiati; un audit
-WCAG completo; una prova manuale con VoiceOver/NVDA; test su Firefox o
+fisico; un audit WCAG completo; un controllo visivo completo di temi, lingue e
+dimensioni; una
+prova manuale con VoiceOver/NVDA; test su Firefox o
 WebKit/Safari; un audit di sicurezza indipendente; una verifica dal vivo su
 GitHub Pages. I test ripetuti verificano invarianti e flussi, non dimostrano da
 soli la sicurezza crittografica e un manifest valido non prova l’installazione

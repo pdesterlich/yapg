@@ -7,6 +7,7 @@ import {
   MESSAGE_KEYS,
   SUPPORTED_LANGUAGE_CODES,
   formatCharacterCount,
+  formatText,
   getLanguage,
   primaryLanguageCode,
   resolveLanguage,
@@ -41,6 +42,56 @@ test('page titles are localized and keep the exact lowercase yapg brand', () => 
     assert.equal(language.messages.pageTitle.includes('YAPG'), false);
     assert.equal(language.messages.pageTitle.includes('Yapg'), false);
   }
+});
+
+test('the interface no longer promises readable or five-word passwords', () => {
+  for (const language of LANGUAGES) {
+    const copy = [
+      language.messages.pageTitle,
+      language.messages.metaDescription,
+      language.messages.heading,
+    ].join(' ');
+    assert.doesNotMatch(copy, /\breadable\b|\bfive (words|digits)\b/i, language.code);
+  }
+  assert.ok(MESSAGE_KEYS.includes('modeWords'));
+  assert.ok(MESSAGE_KEYS.includes('modeRandom'));
+  for (const key of [
+    'settingsHeading',
+    'wordCountLabel',
+    'digitsPerWordLabel',
+    'lengthLabel',
+    'includeSymbolsLabel',
+    'missingValue',
+    'notInteger',
+    'outOfRange',
+    'tooManyNumbers',
+    'configurationInvalid',
+  ]) {
+    assert.ok(MESSAGE_KEYS.includes(key), key);
+  }
+});
+
+test('all languages use the same named placeholders and fill only controlled values', () => {
+  const placeholders = (message) => [...message.matchAll(/\{([a-z]+)\}/g)]
+    .map((match) => match[1])
+    .sort();
+  for (const key of MESSAGE_KEYS) {
+    const reference = placeholders(text('en', key));
+    for (const language of LANGUAGES) {
+      assert.deepEqual(placeholders(language.messages[key]), reference, `${language.code}.${key}`);
+    }
+  }
+
+  assert.equal(
+    formatText('en', 'outOfRange', { field: 'Number of words', min: 1, max: 20 }),
+    '“Number of words” must be between 1 and 20.',
+  );
+  assert.equal(
+    formatText('it', 'tooManyNumbers', { available: 10 }),
+    'Con il numero di cifre per parola selezionato sono disponibili 10 numeri distinti: riduci il numero di parole oppure aumenta le cifre per parola.',
+  );
+  assert.throws(() => formatText('it', 'generate', { field: {} }), TypeError);
+  assert.throws(() => formatText('it', 'missingKey', {}), RangeError);
 });
 
 test('regional tags reduce to a supported primary code', () => {

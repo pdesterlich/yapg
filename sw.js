@@ -11,7 +11,7 @@
 'use strict';
 
 const CACHE_PREFIX = 'yapg-shell-';
-const SHELL_REVISION = '2026-12-26.1';
+const SHELL_REVISION = '2026-12-26.2';
 const PRECACHE_PATHS = Object.freeze([
   'index.html',
   'css/style.css',

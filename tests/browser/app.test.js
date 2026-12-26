@@ -4,7 +4,15 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 
-import { formatCharacterCount, LANGUAGES, text } from '../../js/i18n.js';
+import {
+  DIGITS_PER_WORD,
+  RANDOM_ALPHABET_WITHOUT_SYMBOLS,
+  RANDOM_ALPHABET_WITH_SYMBOLS,
+  RANDOM_LENGTH,
+  RANDOM_SYMBOLS,
+  WORD_COUNT,
+} from '../../js/generator.js';
+import { formatCharacterCount, formatText, LANGUAGES, text } from '../../js/i18n.js';
 import { startStaticServer } from './server.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -202,6 +210,107 @@ async function readCurrentPassword(page, language) {
   return { password, ...parsed };
 }
 
+function parseWordWithConfiguration(password, configuration, language) {
+  const { wordCount, digitsPerWord } = configuration;
+  const label = `${language}: W=${wordCount}, k=${digitsPerWord}`;
+  assert.equal(typeof password, 'string', label);
+  assert.equal(password.trim(), password, `${label}: no surrounding whitespace`);
+  assert.equal((password.match(/-/g) ?? []).length, wordCount - 1, `${label}: hyphens`);
+  const blockPattern = new RegExp(`^[A-Z][a-z]{4,}[0-9]{${digitsPerWord}}$`);
+  const wholePattern = new RegExp(
+    `^[A-Z][a-z]{4,}[0-9]{${digitsPerWord}}(?:-[A-Z][a-z]{4,}[0-9]{${digitsPerWord}}){${wordCount - 1}}$`,
+  );
+  const whole = wholePattern.exec(password);
+  assert.ok(whole !== null && whole[0] === password, `${label}: full structure`);
+  const blocks = password.split('-');
+  assert.equal(blocks.length, wordCount, `${label}: blocks`);
+  const words = [];
+  const numbers = [];
+  for (const block of blocks) {
+    assert.match(block, blockPattern, `${label}: block shape`);
+    const number = block.slice(-digitsPerWord);
+    const shownWord = block.slice(0, -digitsPerWord);
+    const word = shownWord.charAt(0).toLowerCase() + shownWord.slice(1);
+    assert.ok(WORD_SETS[language].has(word), `${label}: dictionary membership`);
+    words.push(word);
+    numbers.push(number);
+  }
+  assert.equal(new Set(words).size, wordCount, `${label}: distinct words`);
+  assert.equal(new Set(numbers).size, wordCount, `${label}: distinct fixed-width numbers`);
+  assert.equal(
+    password.length,
+    blocks.reduce((total, block) => total + block.length, 0) + wordCount - 1,
+    `${label}: literal count`,
+  );
+  return { password, length: password.length };
+}
+
+function parseRandomWithConfiguration(password, configuration) {
+  const { length, includeSymbols } = configuration;
+  const label = `L=${length}, symbols=${includeSymbols}`;
+  const alphabet = includeSymbols
+    ? RANDOM_ALPHABET_WITH_SYMBOLS
+    : RANDOM_ALPHABET_WITHOUT_SYMBOLS;
+  assert.equal(typeof password, 'string', label);
+  assert.equal(password.length, length, `${label}: exact length`);
+  for (const character of password) {
+    assert.ok(alphabet.includes(character), `${label}: exact alphabet`);
+  }
+  assert.match(password, /[A-Z]/, `${label}: uppercase`);
+  assert.match(password, /[a-z]/, `${label}: lowercase`);
+  assert.match(password, /[0-9]/, `${label}: digit`);
+  if (includeSymbols) {
+    assert.ok([...password].some((character) => RANDOM_SYMBOLS.includes(character)), `${label}: symbol`);
+  }
+  assert.equal(/[\s\u0000-\u001f\u007f]/.test(password), false, `${label}: no whitespace or controls`);
+  return { password, length: password.length };
+}
+
+async function readConfiguredPassword(page, language, mode, configuration) {
+  const password = await page.locator('#password').textContent();
+  const parsed = mode === 'words'
+    ? parseWordWithConfiguration(password, configuration, language)
+    : parseRandomWithConfiguration(password, configuration);
+  assert.equal(
+    await page.locator('#character-count').textContent(),
+    formatCharacterCount(language, parsed.length),
+    `${language}: displayed count`,
+  );
+  return parsed;
+}
+
+async function configurationState(page) {
+  return page.evaluate(() => {
+    const control = (id) => document.getElementById(id);
+    return {
+      password: control('password').textContent,
+      passwordPanelHidden: control('password-panel').hidden,
+      count: control('character-count').textContent,
+      status: control('status').textContent,
+      settingsError: control('settings-error').textContent,
+      settingsErrorHidden: control('settings-error').hidden,
+      generateDisabled: control('generate').disabled,
+      copyDisabled: control('copy').disabled,
+      wordCount: control('word-count').value,
+      digitsPerWord: control('digits-per-word').value,
+      length: control('random-length').value,
+      includeSymbols: control('include-symbols').checked,
+      wordsHidden: control('words-settings').hidden,
+      randomHidden: control('random-settings').hidden,
+      wordCountInvalid: control('word-count').getAttribute('aria-invalid'),
+      digitsPerWordInvalid: control('digits-per-word').getAttribute('aria-invalid'),
+      lengthInvalid: control('random-length').getAttribute('aria-invalid'),
+      wordsDescribedBy: control('word-count').getAttribute('aria-describedby'),
+      digitsDescribedBy: control('digits-per-word').getAttribute('aria-describedby'),
+      lengthDescribedBy: control('random-length').getAttribute('aria-describedby'),
+      modeWordsDisabled: control('mode-words').disabled,
+      modeRandomDisabled: control('mode-random').disabled,
+      languageDisabled: control('language').disabled,
+      focusedId: document.activeElement.id,
+    };
+  });
+}
+
 async function waitForPwaShell(page) {
   const deadline = Date.now() + 15000;
   while (Date.now() < deadline) {
@@ -246,6 +355,39 @@ async function localizedChrome(page, language) {
   assert.equal(await page.locator('#language').inputValue(), language);
 }
 
+async function localizedSettings(page, language) {
+  assert.equal(
+    await page.getByRole('group', { name: text(language, 'modeLegend'), exact: true }).count(),
+    1,
+  );
+  assert.equal(await page.getByRole('radio', { name: text(language, 'modeWords'), exact: true }).count(), 1);
+  assert.equal(await page.getByRole('radio', { name: text(language, 'modeRandom'), exact: true }).count(), 1);
+  assert.equal(await page.locator('#word-count-help').textContent(), formatText(language, 'wordCountHint', {
+    min: WORD_COUNT.min,
+    max: WORD_COUNT.max,
+  }));
+  assert.equal(
+    await page.locator('#digits-per-word-help').textContent(),
+    formatText(language, 'digitsPerWordHint', {
+      min: DIGITS_PER_WORD.min,
+      max: DIGITS_PER_WORD.max,
+    }),
+  );
+  assert.equal(await page.getByRole('spinbutton', { name: text(language, 'wordCountLabel') }).count(), 1);
+  assert.equal(await page.getByRole('spinbutton', { name: text(language, 'digitsPerWordLabel') }).count(), 1);
+
+  await page.locator('#mode-random').check();
+  assert.equal(
+    await page.locator('#random-length-help').textContent(),
+    formatText(language, 'lengthHint', { min: RANDOM_LENGTH.min, max: RANDOM_LENGTH.max }),
+  );
+  assert.equal(await page.locator('#include-symbols-help').textContent(), formatText(language, 'includeSymbolsHint', {
+    count: RANDOM_SYMBOLS.length,
+  }));
+  assert.equal(await page.getByRole('spinbutton', { name: text(language, 'lengthLabel') }).count(), 1);
+  assert.equal(await page.getByRole('checkbox', { name: text(language, 'includeSymbolsLabel') }).count(), 1);
+}
+
 async function selectedOptionLabels(page) {
   return page.locator('#language option').allTextContents();
 }
@@ -284,6 +426,7 @@ test('each supported browser locale gets a complete matching interface and a val
     assert.equal(await page.locator('#password').getAttribute('tabindex'), '0');
     assert.equal(await page.locator('#status').getAttribute('role'), 'status');
     assert.equal(await page.locator('#status').getAttribute('aria-live'), 'polite');
+    await localizedSettings(page, language.code);
     assert.equal(pageErrors.length, 0);
   }
 });
@@ -581,6 +724,15 @@ test('missing Web Crypto blocks generation, stays localized, and leaves the lang
   await page.waitForFunction(() => document.documentElement.lang === 'en');
   assert.equal(await page.locator('#status').textContent(), text('en', 'cryptoUnavailable'));
   assert.equal(await page.getByRole('textbox').count(), 0);
+
+  await page.locator('#mode-random').check();
+  assert.equal(await page.locator('#mode-random').isChecked(), true);
+  assert.equal(await page.locator('#random-settings').isVisible(), true);
+  assert.equal(await page.locator('#random-length').isEnabled(), true);
+  assert.equal(await page.locator('#include-symbols').isEnabled(), true);
+  assert.equal(await page.locator('#status').textContent(), text('en', 'cryptoUnavailable'));
+  assert.equal(await page.locator('#generate').isDisabled(), true);
+  assert.equal(await page.locator('#password-panel').isHidden(), true);
 });
 
 test('a random-source failure clears the old password and allows only an explicit retry', async (t) => {
@@ -634,8 +786,46 @@ test('a missing selected dictionary shows a localized error without a stale pass
   assert.equal(await page.locator('#language').isEnabled(), true);
   assert.equal(await page.getByRole('textbox').count(), 0);
 
+  // The broken dictionary must not block the settings, the language or the
+  // random mode, which never consults dictionaries.
+  assert.equal(await page.locator('#mode-random').isEnabled(), true);
+  assert.equal(await page.locator('#word-count').isEnabled(), true);
+  await page.locator('#mode-random').check();
+  const random = await readConfiguredPassword(page, 'it', 'random', {
+    length: 20,
+    includeSymbols: true,
+  });
+  assert.ok(random.length === 20);
+  assert.equal(await page.locator('#status').textContent(), '');
+  assert.equal(await page.locator('#generate').isEnabled(), true);
+  assert.equal(await page.locator('#copy').isEnabled(), true);
+  await page.locator('#language').selectOption('fr');
+  await page.waitForFunction(() => document.documentElement.lang === 'fr');
+  await readConfiguredPassword(page, 'fr', 'random', {
+    length: 20,
+    includeSymbols: true,
+  });
+  await page.locator('#mode-words').check();
+  await readConfiguredPassword(page, 'fr', 'words', { wordCount: 5, digitsPerWord: 1 });
+  assert.equal(await page.locator('#status').textContent(), '');
+
+  await page.locator('#language').selectOption('it');
+  await page.waitForFunction(() => document.documentElement.lang === 'it');
+  assert.equal(await page.locator('#status').textContent(), text('it', 'dictionaryUnavailable'));
+  assert.equal(await page.locator('#password-panel').isHidden(), true);
+  await page.locator('#mode-random').check();
+  await readConfiguredPassword(page, 'it', 'random', {
+    length: 20,
+    includeSymbols: true,
+  });
+
   await page.locator('#language').selectOption('en');
   await page.waitForFunction(() => document.documentElement.lang === 'en');
+  await readConfiguredPassword(page, 'en', 'random', {
+    length: 20,
+    includeSymbols: true,
+  });
+  await page.locator('#mode-words').check();
   const english = await readCurrentPassword(page, 'en');
   assert.equal(await page.locator('#status').textContent(), '');
 
@@ -849,6 +1039,19 @@ async function themeColors(page) {
       cardBg: style('.generator').backgroundColor,
       heading: style('#page-heading').color,
       privacy: style('#privacy').color,
+      settingsBg: style('.settings').backgroundColor,
+      settingsHeading: style('.settings-heading').color,
+      settingsLabel: style('.field > label').color,
+      settingsHelp: style('.field-help').color,
+      settingsError: style('#settings-error').color,
+      modeText: style('.mode-option span').color,
+      modeBg: style('.mode-option').backgroundColor,
+      modeBorder: getComputedStyle(
+        document.getElementById('mode-random').closest('.mode-option'),
+      ).borderTopColor,
+      inputBg: style('#word-count').backgroundColor,
+      inputText: style('#word-count').color,
+      inputBorder: style('#word-count').borderTopColor,
       fieldBg: style('.password-panel').backgroundColor,
       fieldLabel: style('#password-label').color,
       count: style('#character-count').color,
@@ -876,16 +1079,18 @@ test('keyboard focus order is natural, focus is visible, and Enter/Space operate
   assert.equal(await page.locator('#generate').isEnabled(), true);
   assert.equal(await page.locator('#copy').isEnabled(), true);
 
-  const expectedOrder = ['language', 'password', 'generate'];
-  const focusBackgrounds = {
-    language: 'body',
-    password: '.password-panel',
-    generate: '.generator',
-  };
+  const expectedOrder = [
+    { id: 'language', background: 'body' },
+    { id: 'mode-words', background: '.settings' },
+    { id: 'word-count', background: '.settings' },
+    { id: 'digits-per-word', background: '.settings' },
+    { id: 'password', background: '.password-panel' },
+    { id: 'generate', background: '.generator' },
+  ];
 
-  for (const expectedId of expectedOrder) {
+  for (const expected of expectedOrder) {
     await page.keyboard.press('Tab');
-    const info = await page.evaluate((id) => {
+    const info = await page.evaluate(({ id, background }) => {
       const element = document.getElementById(id);
       const style = getComputedStyle(element);
       return {
@@ -893,16 +1098,13 @@ test('keyboard focus order is natural, focus is visible, and Enter/Space operate
         outlineStyle: style.outlineStyle,
         outlineWidth: Number.parseFloat(style.outlineWidth),
         outlineColor: style.outlineColor,
-        background: getComputedStyle(document.querySelector(
-          id === 'language' ? 'body' : id === 'password' ? '.password-panel' : '.generator',
-        )).backgroundColor,
+        background: getComputedStyle(document.querySelector(background)).backgroundColor,
       };
-    }, expectedId);
-    assert.equal(info.id, expectedId);
+    }, expected);
+    assert.equal(info.id, expected.id);
     assert.notEqual(info.outlineStyle, 'none');
-    assert.ok(info.outlineWidth >= 2, `${expectedId}: visible focus width`);
-    assertContrast(info.outlineColor, info.background, 3, `${expectedId} focus indicator`);
-    assert.ok(focusBackgrounds[expectedId]);
+    assert.ok(info.outlineWidth >= 2, `${expected.id}: visible focus width`);
+    assertContrast(info.outlineColor, info.background, 3, `${expected.id} focus indicator`);
   }
 
   const callsBefore = await page.evaluate(() => window.__cryptoCalls);
@@ -996,6 +1198,15 @@ test('the layout has no horizontal overflow, stacks actions on mobile and wraps 
       assertContrast(colors.languageLabel, colors.bodyBg, 4.5, `${theme}: language label`);
       assertContrast(colors.heading, colors.cardBg, 4.5, `${theme}: heading`);
       assertContrast(colors.privacy, colors.cardBg, 4.5, `${theme}: privacy`);
+      assertContrast(colors.settingsHeading, colors.settingsBg, 4.5, `${theme}: settings heading`);
+      assertContrast(colors.settingsLabel, colors.settingsBg, 4.5, `${theme}: settings label`);
+      assertContrast(colors.settingsHelp, colors.settingsBg, 4.5, `${theme}: settings help`);
+      assertContrast(colors.settingsError, colors.settingsBg, 4.5, `${theme}: settings error`);
+      assertContrast(colors.modeText, colors.modeBg, 4.5, `${theme}: mode text`);
+      assertContrast(colors.modeBorder, colors.settingsBg, 3, `${theme}: mode option border`);
+      assertContrast(colors.inputText, colors.inputBg, 4.5, `${theme}: numeric input text`);
+      assertContrast(colors.inputBorder, colors.settingsBg, 3, `${theme}: numeric input border`);
+      assertContrast(colors.inputBorder, colors.inputBg, 3, `${theme}: numeric input border inside`);
       assertContrast(colors.fieldLabel, colors.fieldBg, 4.5, `${theme}: field label`);
       assertContrast(colors.count, colors.fieldBg, 4.5, `${theme}: character count`);
       assertContrast(colors.password, colors.fieldBg, 4.5, `${theme}: password`);
@@ -1092,4 +1303,505 @@ test('reduced-motion preference disables the only interaction transition', async
     `transition duration is not disabled: ${durations}`,
   );
   assert.equal(await page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches), true);
+});
+
+test('the word mode starts with its documented defaults and exposes all controls as native labelled inputs', async (t) => {
+  const { page, pageErrors } = await openApp(t);
+  const state = await configurationState(page);
+
+  assert.equal(await page.locator('#mode-words').isChecked(), true);
+  assert.equal(await page.locator('#mode-random').isChecked(), false);
+  assert.equal(state.wordsHidden, false);
+  assert.equal(state.randomHidden, true);
+  assert.equal(state.wordCount, String(WORD_COUNT.defaultValue));
+  assert.equal(state.digitsPerWord, String(DIGITS_PER_WORD.defaultValue));
+  assert.equal(state.length, String(RANDOM_LENGTH.defaultValue));
+  assert.equal(state.includeSymbols, true);
+  assert.equal(state.generateDisabled, false);
+  assert.equal(state.copyDisabled, false);
+  assert.equal(state.settingsErrorHidden, true);
+  assert.equal(await page.locator('#word-count').getAttribute('min'), String(WORD_COUNT.min));
+  assert.equal(await page.locator('#word-count').getAttribute('max'), String(WORD_COUNT.max));
+  assert.equal(await page.locator('#word-count').getAttribute('step'), String(WORD_COUNT.step));
+  assert.equal(await page.locator('#digits-per-word').getAttribute('min'), String(DIGITS_PER_WORD.min));
+  assert.equal(await page.locator('#digits-per-word').getAttribute('max'), String(DIGITS_PER_WORD.max));
+  assert.equal(await page.locator('#random-length').getAttribute('min'), String(RANDOM_LENGTH.min));
+  assert.equal(await page.locator('#random-length').getAttribute('max'), String(RANDOM_LENGTH.max));
+  assert.equal(await page.locator('#settings-error').getAttribute('role'), 'status');
+  assert.equal(await page.locator('#settings-error').getAttribute('aria-live'), 'polite');
+  await readCurrentPassword(page, 'en');
+
+  await page.locator('#mode-random').check();
+  await readConfiguredPassword(page, 'en', 'random', { length: 20, includeSymbols: true });
+  assert.equal(await page.locator('#mode-random').isChecked(), true);
+  assert.equal(await page.locator('#words-settings').isHidden(), true);
+  assert.equal(await page.locator('#random-settings').isVisible(), true);
+  assert.equal(pageErrors.length, 0);
+});
+
+test('mode and parameter values stay separate in memory and a reload restores every default', async (t) => {
+  const { page, pageErrors } = await openApp(t);
+
+  await page.locator('#word-count').fill('2');
+  await page.locator('#word-count').press('Enter');
+  await readConfiguredPassword(page, 'en', 'words', { wordCount: 2, digitsPerWord: 1 });
+  await page.locator('#digits-per-word').fill('2');
+  await page.locator('#digits-per-word').press('Enter');
+  await readConfiguredPassword(page, 'en', 'words', { wordCount: 2, digitsPerWord: 2 });
+
+  await page.locator('#mode-random').check();
+  await readConfiguredPassword(page, 'en', 'random', { length: 20, includeSymbols: true });
+  await page.locator('#random-length').fill('8');
+  await page.locator('#random-length').press('Enter');
+  await readConfiguredPassword(page, 'en', 'random', { length: 8, includeSymbols: true });
+  await page.locator('#include-symbols').uncheck();
+  await readConfiguredPassword(page, 'en', 'random', { length: 8, includeSymbols: false });
+
+  await page.locator('#mode-words').check();
+  await readConfiguredPassword(page, 'en', 'words', { wordCount: 2, digitsPerWord: 2 });
+  assert.equal(await page.locator('#word-count').inputValue(), '2');
+  assert.equal(await page.locator('#digits-per-word').inputValue(), '2');
+
+  await page.locator('#mode-random').check();
+  await readConfiguredPassword(page, 'en', 'random', { length: 8, includeSymbols: false });
+  assert.equal(await page.locator('#random-length').inputValue(), '8');
+  assert.equal(await page.locator('#include-symbols').isChecked(), false);
+  assert.deepEqual(await page.evaluate(() => ({
+    local: localStorage.length,
+    session: sessionStorage.length,
+    cookie: document.cookie,
+    href: location.href,
+  })), { local: 0, session: 0, cookie: '', href: baseURL });
+
+  await page.reload({ waitUntil: 'networkidle' });
+  await waitForAppReady(page);
+  const state = await configurationState(page);
+  assert.equal(await page.locator('#mode-words').isChecked(), true);
+  assert.equal(state.wordCount, String(WORD_COUNT.defaultValue));
+  assert.equal(state.digitsPerWord, String(DIGITS_PER_WORD.defaultValue));
+  assert.equal(state.length, String(RANDOM_LENGTH.defaultValue));
+  assert.equal(state.includeSymbols, true);
+  await readCurrentPassword(page, 'en');
+  assert.equal(pageErrors.length, 0);
+});
+
+test('typing does not generate; Enter, leaving the field and a numeric step apply exactly once', async (t) => {
+  const { page, pageErrors } = await openApp(t, {
+    initScripts: [installCryptoProbe],
+  });
+  const initial = await readCurrentPassword(page, 'en');
+  const callsAtStart = await page.evaluate(() => window.__cryptoCalls);
+
+  await page.locator('#word-count').fill('4');
+  assert.equal(await page.evaluate(() => window.__cryptoCalls), callsAtStart);
+  assert.equal(await page.locator('#password').textContent(), initial.password);
+
+  await page.locator('#word-count').press('Enter');
+  await readConfiguredPassword(page, 'en', 'words', { wordCount: 4, digitsPerWord: 1 });
+  assert.equal((await configurationState(page)).focusedId, 'word-count');
+  const callsAfterEnter = await page.evaluate(() => window.__cryptoCalls);
+  assert.ok(callsAfterEnter > callsAtStart);
+
+  // The browser may also emit change and blur after Enter. They are the same
+  // committed value and must not cause a second generation.
+  await page.keyboard.press('Tab');
+  await page.waitForTimeout(50);
+  assert.equal(await page.evaluate(() => window.__cryptoCalls), callsAfterEnter);
+  await readConfiguredPassword(page, 'en', 'words', { wordCount: 4, digitsPerWord: 1 });
+
+  // A native number step commits immediately without leaving the field.
+  await page.locator('#word-count').focus();
+  await page.keyboard.press('ArrowUp');
+  await readConfiguredPassword(page, 'en', 'words', { wordCount: 5, digitsPerWord: 1 });
+  const callsAfterStep = await page.evaluate(() => window.__cryptoCalls);
+  assert.ok(callsAfterStep > callsAfterEnter);
+
+  await page.locator('#digits-per-word').fill('2');
+  assert.equal(await page.evaluate(() => window.__cryptoCalls), callsAfterStep);
+  await page.locator('#digits-per-word').press('Enter');
+  await readConfiguredPassword(page, 'en', 'words', { wordCount: 5, digitsPerWord: 2 });
+  assert.equal(pageErrors.length, 0);
+});
+
+test('mode and symbol controls work from the keyboard and changing them keeps focus on the control', async (t) => {
+  const { page, pageErrors } = await openApp(t);
+  await page.locator('#mode-words').focus();
+  await page.keyboard.press('ArrowRight');
+  assert.equal(await page.locator('#mode-random').isChecked(), true);
+  assert.equal(await page.locator('#random-settings').isVisible(), true);
+  await readConfiguredPassword(page, 'en', 'random', { length: 20, includeSymbols: true });
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'mode-random');
+
+  await page.keyboard.press('Tab');
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'random-length');
+  await page.keyboard.press('Tab');
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'include-symbols');
+  await page.keyboard.press('Space');
+  assert.equal(await page.locator('#include-symbols').isChecked(), false);
+  await readConfiguredPassword(page, 'en', 'random', { length: 20, includeSymbols: false });
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'include-symbols');
+  assert.equal(await page.evaluate(() => document.querySelector('#password').closest('[aria-live], [role="status"], [role="alert"]')), null);
+  assert.equal(pageErrors.length, 0);
+});
+
+test('an invalid committed configuration removes the password, links localized errors and recovers without clamping', async (t) => {
+  const { page, pageErrors } = await openApp(t);
+  await readCurrentPassword(page, 'en');
+
+  await page.locator('#word-count').fill('11');
+  await page.locator('#word-count').press('Enter');
+  let state = await configurationState(page);
+  assert.equal(state.password, '');
+  assert.equal(state.passwordPanelHidden, true);
+  assert.equal(state.count, '');
+  assert.equal(state.generateDisabled, true);
+  assert.equal(state.copyDisabled, true);
+  assert.equal(state.settingsErrorHidden, false);
+  assert.equal(state.settingsError, formatText('en', 'tooManyNumbers', { available: 10 }));
+  assert.equal(state.status, '');
+  assert.equal(state.wordCountInvalid, 'true');
+  assert.equal(state.digitsPerWordInvalid, 'true');
+  assert.equal(state.wordsDescribedBy, 'word-count-help settings-error');
+  assert.equal(state.digitsDescribedBy, 'digits-per-word-help settings-error');
+  assert.equal(state.focusedId, 'word-count');
+  assert.equal(state.modeWordsDisabled, false);
+  assert.equal(state.modeRandomDisabled, false);
+  assert.equal(state.languageDisabled, false);
+  assert.equal(await page.locator('#word-count').isEnabled(), true);
+  assert.equal(await page.locator('#digits-per-word').isEnabled(), true);
+
+  await page.locator('#language').selectOption('it');
+  await page.waitForFunction(() => document.documentElement.lang === 'it');
+  state = await configurationState(page);
+  assert.equal(state.password, '');
+  assert.equal(state.settingsError, formatText('it', 'tooManyNumbers', { available: 10 }));
+  assert.equal(state.generateDisabled, true);
+
+  await page.locator('#mode-random').check();
+  await readConfiguredPassword(page, 'it', 'random', { length: 20, includeSymbols: true });
+  state = await configurationState(page);
+  assert.equal(state.settingsErrorHidden, true);
+  assert.equal(state.wordCountInvalid, null);
+  assert.equal(state.digitsPerWordInvalid, null);
+  assert.equal(state.status, '');
+  assert.equal(state.generateDisabled, false);
+
+  // Returning to the invalid word configuration restores its values and
+  // error instead of showing a password produced for the other mode.
+  await page.locator('#mode-words').check();
+  state = await configurationState(page);
+  assert.equal(state.password, '');
+  assert.equal(state.wordCount, '11');
+  assert.equal(state.settingsError, formatText('it', 'tooManyNumbers', { available: 10 }));
+  assert.equal(state.generateDisabled, true);
+
+  await page.locator('#word-count').fill('10');
+  await page.locator('#word-count').press('Enter');
+  await readConfiguredPassword(page, 'it', 'words', { wordCount: 10, digitsPerWord: 1 });
+  state = await configurationState(page);
+  assert.equal(state.settingsErrorHidden, true);
+  assert.equal(state.wordCountInvalid, null);
+  assert.equal(state.digitsPerWordInvalid, null);
+  assert.equal(state.generateDisabled, false);
+  assert.equal(state.copyDisabled, false);
+
+  await page.locator('#word-count').fill('0');
+  await page.locator('#word-count').press('Enter');
+  state = await configurationState(page);
+  assert.equal(state.wordCount, '0');
+  assert.equal(state.passwordPanelHidden, true);
+  assert.equal(state.settingsError, formatText('it', 'outOfRange', {
+    field: text('it', 'wordCountLabel'),
+    min: WORD_COUNT.min,
+    max: WORD_COUNT.max,
+  }));
+  assert.equal(state.wordCountInvalid, 'true');
+  assert.equal(state.digitsPerWordInvalid, null);
+  assert.equal(state.focusedId, 'word-count');
+
+  await page.locator('#word-count').fill('2.5');
+  await page.locator('#word-count').press('Enter');
+  state = await configurationState(page);
+  assert.equal(state.wordCount, '2.5');
+  assert.equal(state.settingsError, formatText('it', 'notInteger', {
+    field: text('it', 'wordCountLabel'),
+  }));
+
+  await page.locator('#word-count').fill('');
+  await page.locator('#word-count').press('Enter');
+  state = await configurationState(page);
+  assert.equal(state.wordCount, '');
+  assert.equal(state.settingsError, formatText('it', 'missingValue', {
+    field: text('it', 'wordCountLabel'),
+  }));
+  assert.equal(state.generateDisabled, true);
+  assert.equal(state.copyDisabled, true);
+
+  await page.locator('#word-count').fill('5');
+  await page.locator('#word-count').press('Enter');
+  await readConfiguredPassword(page, 'it', 'words', { wordCount: 5, digitsPerWord: 1 });
+  assert.equal((await configurationState(page)).settingsErrorHidden, true);
+
+  await page.locator('#mode-random').check();
+  await readConfiguredPassword(page, 'it', 'random', { length: 20, includeSymbols: true });
+  await page.locator('#random-length').fill('7');
+  await page.locator('#random-length').press('Enter');
+  state = await configurationState(page);
+  assert.equal(state.length, '7');
+  assert.equal(state.passwordPanelHidden, true);
+  assert.equal(state.generateDisabled, true);
+  assert.equal(state.copyDisabled, true);
+  assert.equal(state.lengthInvalid, 'true');
+  assert.equal(state.wordCountInvalid, null);
+  assert.equal(state.lengthDescribedBy, 'random-length-help settings-error');
+  assert.equal(state.settingsError, formatText('it', 'outOfRange', {
+    field: text('it', 'lengthLabel'),
+    min: RANDOM_LENGTH.min,
+    max: RANDOM_LENGTH.max,
+  }));
+  assert.equal(state.focusedId, 'random-length');
+
+  // A rejected random configuration remains in its mode but does not prevent
+  // moving to the valid configuration of the other mode.
+  await page.locator('#mode-words').check();
+  await readConfiguredPassword(page, 'it', 'words', { wordCount: 5, digitsPerWord: 1 });
+  await page.locator('#mode-random').check();
+  state = await configurationState(page);
+  assert.equal(state.passwordPanelHidden, true);
+  assert.equal(state.length, '7');
+  assert.equal(state.lengthInvalid, 'true');
+  assert.equal(state.settingsErrorHidden, false);
+  await page.locator('#random-length').fill('8');
+  await page.locator('#random-length').press('Enter');
+  await readConfiguredPassword(page, 'it', 'random', { length: 8, includeSymbols: true });
+  assert.equal((await configurationState(page)).settingsErrorHidden, true);
+  assert.equal(pageErrors.length, 0);
+});
+
+test('copy uses the exact current string in both modes and parameter or mode changes supersede pending outcomes', async (t) => {
+  const { page, pageErrors } = await openApp(t, {
+    initScripts: [installClipboardMock],
+  });
+
+  await page.locator('#mode-random').check();
+  const random = await readConfiguredPassword(page, 'en', 'random', {
+    length: 20,
+    includeSymbols: true,
+  });
+  await page.locator('#copy').click();
+  await page.waitForFunction(() => document.querySelector('#status').dataset.kind === 'success');
+  assert.equal(await page.evaluate(() => window.__clipboardMock.writes.at(-1)), random.password);
+
+  async function startPendingCopy() {
+    await page.evaluate(() => {
+      window.__clipboardMock.mode = 'defer';
+    });
+    const before = await page.evaluate(() => window.__clipboardMock.pending.length);
+    await page.locator('#copy').click();
+    await page.waitForFunction((count) => window.__clipboardMock.pending.length === count, before + 1);
+    return before;
+  }
+
+  async function resolveStale(index) {
+    await page.evaluate((position) => {
+      window.__clipboardMock.pending[position].resolve();
+    }, index);
+    await page.waitForTimeout(80);
+    const state = await configurationState(page);
+    assert.equal(state.status, '');
+    assert.equal(await page.locator('#status').getAttribute('data-kind'), null);
+  }
+
+  const parameterCopy = await startPendingCopy();
+  await page.locator('#random-length').fill('8');
+  await page.locator('#random-length').press('Enter');
+  await readConfiguredPassword(page, 'en', 'random', { length: 8, includeSymbols: true });
+  await resolveStale(parameterCopy);
+
+  const modeCopy = await startPendingCopy();
+  await page.locator('#mode-words').check();
+  const word = await readConfiguredPassword(page, 'en', 'words', {
+    wordCount: 5,
+    digitsPerWord: 1,
+  });
+  await resolveStale(modeCopy);
+
+  const languageCopy = await startPendingCopy();
+  await page.locator('#language').selectOption('it');
+  await page.waitForFunction(() => document.documentElement.lang === 'it');
+  await readConfiguredPassword(page, 'it', 'words', { wordCount: 5, digitsPerWord: 1 });
+  await resolveStale(languageCopy);
+
+  await page.locator('#mode-random').check();
+  await readConfiguredPassword(page, 'it', 'random', { length: 8, includeSymbols: true });
+  const symbolsCopy = await startPendingCopy();
+  await page.locator('#include-symbols').uncheck();
+  await readConfiguredPassword(page, 'it', 'random', { length: 8, includeSymbols: false });
+  await resolveStale(symbolsCopy);
+
+  await page.locator('#mode-words').check();
+  await readConfiguredPassword(page, 'it', 'words', { wordCount: 5, digitsPerWord: 1 });
+  await page.evaluate(() => {
+    window.__clipboardMock.mode = 'resolve';
+  });
+  const current = await readConfiguredPassword(page, 'it', 'words', {
+    wordCount: 5,
+    digitsPerWord: 1,
+  });
+  await page.locator('#copy').click();
+  await page.waitForFunction(() => document.querySelector('#status').dataset.kind === 'success');
+  assert.equal(await page.evaluate(() => window.__clipboardMock.writes.at(-1)), current.password);
+  assert.equal(typeof word.password, 'string');
+  assert.equal(await page.evaluate(() => window.__clipboardMock.reads), 0);
+  assert.equal(pageErrors.length, 0);
+});
+
+test('an effective language change generates in random mode and keeps its parameters and labels', async (t) => {
+  const { page, pageErrors } = await openApp(t, {
+    initScripts: [installCryptoProbe],
+  });
+
+  await page.locator('#mode-random').check();
+  await page.locator('#random-length').fill('8');
+  await page.locator('#random-length').press('Enter');
+  await page.locator('#include-symbols').uncheck();
+  await readConfiguredPassword(page, 'en', 'random', { length: 8, includeSymbols: false });
+  const callsBefore = await page.evaluate(() => window.__cryptoCalls);
+
+  await page.locator('#language').selectOption('it');
+  await page.waitForFunction(() => document.documentElement.lang === 'it');
+  await readConfiguredPassword(page, 'it', 'random', { length: 8, includeSymbols: false });
+  assert.ok(await page.evaluate(() => window.__cryptoCalls) > callsBefore);
+  assert.equal(await page.locator('#mode-random').isChecked(), true);
+  assert.equal(await page.locator('#random-length').inputValue(), '8');
+  assert.equal(await page.locator('#include-symbols').isChecked(), false);
+  assert.equal(await page.getByRole('spinbutton', { name: text('it', 'lengthLabel') }).count(), 1);
+  assert.equal(await page.getByRole('checkbox', { name: text('it', 'includeSymbolsLabel') }).count(), 1);
+
+  await page.locator('#language').selectOption('de');
+  await page.waitForFunction(() => document.documentElement.lang === 'de');
+  await readConfiguredPassword(page, 'de', 'random', { length: 8, includeSymbols: false });
+  assert.equal(await page.locator('#include-symbols').isChecked(), false);
+  assert.equal(pageErrors.length, 0);
+});
+
+test('the impossible combination error is translated and associated with both fields in every language', async (t) => {
+  const { page, pageErrors } = await openApp(t);
+  await readCurrentPassword(page, 'en');
+  await page.locator('#word-count').fill('11');
+  await page.locator('#word-count').press('Enter');
+
+  for (const language of LANGUAGES) {
+    if ((await page.locator('#language').inputValue()) !== language.code) {
+      await page.locator('#language').selectOption(language.code);
+      await page.waitForFunction((code) => document.documentElement.lang === code, language.code);
+    }
+    const state = await configurationState(page);
+    assert.equal(state.password, '', language.code);
+    assert.equal(state.passwordPanelHidden, true, language.code);
+    assert.equal(state.generateDisabled, true, language.code);
+    assert.equal(state.copyDisabled, true, language.code);
+    assert.equal(state.wordCountInvalid, 'true', language.code);
+    assert.equal(state.digitsPerWordInvalid, 'true', language.code);
+    assert.equal(
+      state.settingsError,
+      formatText(language.code, 'tooManyNumbers', { available: 10 }),
+      language.code,
+    );
+    assert.equal(await page.locator('#word-count').isEnabled(), true, language.code);
+    assert.equal(await page.locator('#digits-per-word').isEnabled(), true, language.code);
+    assert.equal(await page.locator('#mode-random').isEnabled(), true, language.code);
+    assert.equal(
+      await page.getByRole('spinbutton', { name: text(language.code, 'wordCountLabel') }).count(),
+      1,
+      language.code,
+    );
+  }
+  assert.equal(pageErrors.length, 0);
+});
+
+test('maximum random and word passwords wrap in full at narrow and wide viewports without overflowing settings', async (t) => {
+  async function assertWrapped(page, expected, label) {
+    const layout = await page.evaluate(() => {
+      const password = document.querySelector('#password');
+      const style = getComputedStyle(password);
+      const rect = password.getBoundingClientRect();
+      const visible = (element) => element.getClientRects().length > 0;
+      const settings = document.querySelector('.settings');
+      return {
+        text: password.textContent,
+        count: document.querySelector('#character-count').textContent,
+        clientWidth: rect.width,
+        clientHeight: rect.height,
+        scrollWidth: password.scrollWidth,
+        scrollHeight: password.scrollHeight,
+        lineHeight: Number.parseFloat(style.lineHeight),
+        textOverflow: style.textOverflow,
+        overflowX: style.overflowX,
+        overflowY: style.overflowY,
+        whiteSpace: style.whiteSpace,
+        hyphens: style.hyphens,
+        pageWidth: document.documentElement.clientWidth,
+        pageScrollWidth: document.documentElement.scrollWidth,
+        settingsClipped: settings.scrollWidth > settings.clientWidth + 1,
+        clippedLabels: [...settings.querySelectorAll('label, legend, .field-help')]
+          .filter(visible)
+          .filter((element) => element.scrollWidth > element.clientWidth + 1)
+          .map((element) => element.id || element.textContent.trim()),
+        shortTargets: [...settings.querySelectorAll(
+          '.mode-option, .checkbox-label, input[type="number"]',
+        )]
+          .filter(visible)
+          .map((element) => ({ text: element.textContent.trim(), height: element.getBoundingClientRect().height }))
+          .filter(({ height }) => height < 44),
+      };
+    });
+
+    assert.equal(layout.text, expected, `${label}: text is not altered`);
+    assert.equal(layout.count, formatCharacterCount('en', expected.length), `${label}: count`);
+    assert.ok(layout.scrollWidth <= layout.clientWidth + 1, `${label}: no horizontal text clipping`);
+    assert.ok(layout.scrollHeight <= layout.clientHeight + 1, `${label}: no vertical text clipping`);
+    assert.ok(layout.clientHeight > layout.lineHeight * 1.5, `${label}: wraps onto several lines`);
+    assert.notEqual(layout.textOverflow, 'ellipsis', `${label}: no ellipsis`);
+    assert.equal(layout.overflowX, 'visible', `${label}: horizontal overflow stays visible`);
+    assert.equal(layout.overflowY, 'visible', `${label}: vertical overflow stays visible`);
+    assert.equal(layout.whiteSpace, 'normal', `${label}: wrapping is visual only`);
+    assert.equal(layout.hyphens, 'none', `${label}: no inserted hyphens`);
+    assert.ok(layout.pageScrollWidth <= layout.pageWidth, `${label}: no page horizontal overflow`);
+    assert.equal(layout.settingsClipped, false, `${label}: settings do not clip their content`);
+    assert.deepEqual(layout.clippedLabels, [], `${label}: no truncated labels or help`);
+    assert.deepEqual(layout.shortTargets, [], `${label}: touch targets at least 44px`);
+  }
+
+  for (const theme of ['light', 'dark']) {
+    for (const viewport of [{ width: 320, height: 800 }, { width: 1440, height: 900 }]) {
+      const { page, pageErrors } = await openApp(t, {
+        contextOptions: { locale: 'en-US', colorScheme: theme, viewport },
+      });
+      const label = `${theme}/${viewport.width}`;
+
+      await page.locator('#mode-random').check();
+      await page.locator('#random-length').fill('128');
+      await page.locator('#random-length').press('Enter');
+      const random = await readConfiguredPassword(page, 'en', 'random', {
+        length: 128,
+        includeSymbols: true,
+      });
+      await assertWrapped(page, random.password, `${label} random 128`);
+
+      await page.locator('#mode-words').check();
+      await page.locator('#digits-per-word').fill('5');
+      await page.locator('#digits-per-word').press('Enter');
+      await page.locator('#word-count').fill('20');
+      await page.locator('#word-count').press('Enter');
+      const words = await readConfiguredPassword(page, 'en', 'words', {
+        wordCount: 20,
+        digitsPerWord: 5,
+      });
+      await assertWrapped(page, words.password, `${label} words 20x5`);
+      assert.equal(await page.locator('#generate').isEnabled(), true);
+      assert.equal(await page.locator('#copy').isEnabled(), true);
+      assert.equal(pageErrors.length, 0);
+    }
+  }
 });

@@ -29,69 +29,96 @@ i requisiti.
   account o servizi remoti.
 - Le lingue supportate sono Italiano, English, Français, Deutsch ed Español. Ogni
   interfaccia deve avere il dizionario della stessa lingua.
-- La password ha cinque blocchi `ParolaNumero` separati da quattro trattini:
-  cinque parole della lingua attiva, distinte dopo la normalizzazione, e cinque
-  cifre distinte. Le parole sono ASCII minuscole di almeno cinque lettere; non
-  esiste un limite massimo. La forma visualizzata rende maiuscola solo l’iniziale.
-- Non aggiungere funzioni fuori perimetro: cronologia, verifica di password,
-  lunghezza o caratteri configurabili, modalità alternative, generazione multipla,
-  selettore del tema, barre di robustezza, contenuti di riempimento o tracciamento.
-  Una nuova funzione richiede una richiesta esplicita e, se incide sui requisiti,
-  un aggiornamento concordato della specifica.
+- Le modalità sono due. **Parole**, predefinita: 1–20 parole (5 di default) e 1–5
+  cifre per parola (1 di default); `W` blocchi `ParolaNumero` separati da `W−1`
+  trattini, con parole distinte, numeri di `k` cifre distinti come intere
+  sequenze, zeri iniziali e cifre ripetute ammessi; vale `W≤10^k`. Le parole sono
+  ASCII minuscole di almeno cinque lettere, senza massimo, e solo l’iniziale è
+  maiuscola. **Caratteri casuali**: 8–128 caratteri (20 di default), simboli
+  inclusi di default; alfabeto ASCII esatto di 62 caratteri o 86 con i 24 simboli
+  fissati; almeno una maiuscola, una minuscola, una cifra e, se abilitato, un
+  simbolo; ripetizioni ammesse.
+- Non aggiungere funzioni fuori perimetro o altri parametri: cronologia, verifica
+  di password, elenchi o insiemi personalizzati, ulteriori modalità, generazione
+  multipla, selettore del tema, barre di robustezza, contenuti di riempimento o
+  tracciamento. Una nuova funzione richiede una richiesta esplicita e, se incide
+  sui requisiti, un aggiornamento concordato della specifica.
 
 ## Invarianti non negoziabili
 
 - La casualità di produzione viene solo da Web Crypto:
   `crypto.getRandomValues()`. Non usare `Math.random()` né fallback. Se Web
   Crypto manca o fallisce, non produrre password insicure.
-- Il campionamento usa rejection sampling non distorto e due estrazioni separate
-  senza reinserimento (cinque parole, poi cinque cifre). Non mutare i dizionari
-  originali e non reintrodurre parole o cifre già estratte nella stessa password.
-- Oltre alla regex, verifica sempre interezza della stringa, assenza di residui,
-  appartenenza al dizionario e unicità di parole e cifre. Il conteggio mostrato è
-  la lunghezza letterale, compresi cifre e trattini; l’interfaccia non deve
-  troncare, usare ellissi o alterare il testo.
+- Il campionamento usa rejection sampling non distorto. In modalità Parole le
+  estrazioni di `W` parole e di `W` numeri sono separate, uniformi e senza
+  reinserimento; non mutare i dizionari originali. L’unicità dei numeri riguarda
+  l’intera sequenza di `k` cifre, non le singole cifre. In modalità Caratteri
+  casuali si campiona l’intera sequenza e, se manca una classe, si scarta tutta e
+  si ricomincia: non correggere, sostituire o spostare caratteri. Non usare una
+  costruzione preventiva delle classi come sostituto.
+- Oltre alla regex parametrica, verifica sempre interezza della stringa, assenza
+  di residui, appartenenza al dizionario, numero esatto di cifre e unicità di
+  parole e numeri interi; nella casuale verifica lunghezza, alfabeto e classi. Il
+  conteggio mostrato è la lunghezza letterale, compresi cifre, simboli e trattini;
+  l’interfaccia non deve troncare, usare ellissi o alterare il testo.
 - Non inserire la password in aree live. Deve essere selezionabile e accessibile
   su richiesta; le regioni live contengono solo stati ed errori.
-- Solo la password corrente risiede nello stato volatile necessario. Nessun
-  cookie, `localStorage`, `sessionStorage`, IndexedDB, cronologia o persistenza
-  della lingua. La sola Cache Storage ammessa è quella descritta sotto, gestita
-  dal service worker e contenente esclusivamente asset pubblici in elenco.
-  Nessuna password, password precedente, appunto, lingua, preferenza o
-  messaggio applicativo entra nella cache, in URL, log, errori, telemetria o
-  query string. Il worker non legge DOM, stato o appunti e non ascolta messaggi.
+- Lo stato volatile contiene solo quanto serve: password corrente, lingua,
+  modalità, valori confermati separati delle due modalità, dizionari validati e
+  contatori. Non persistere cookie, `localStorage`, `sessionStorage`, IndexedDB,
+  cronologia, lingua, modalità o parametri. Un caricamento nuovo parte da Parole,
+  `W=5`, `k=1`, `L=20` e simboli attivi. La sola Cache Storage ammessa è quella
+  descritta sotto, gestita dal service worker e contenente esclusivamente asset
+  pubblici in elenco. Nessuna password, password precedente, appunto, lingua,
+  modalità, parametro, esito, preferenza o messaggio applicativo entra nella
+  cache, in URL, log, errori, telemetria o query string. Il worker non legge DOM,
+  stato o appunti e non ascolta messaggi.
 - Tutte le risorse di runtime sono locali e vengono caricate all’inizializzazione,
   compresi i cinque dizionari. Oltre a quelle autonome del browser, sono ammesse
   solo le richieste di sola lettura necessarie al worker per preparare o
   aggiornare gli asset locali in elenco. Dopo il caricamento non devono partire
-  richieste per generare, cambiare lingua o copiare. Non introdurre CDN, font
-  remoti, tracker, API o risorse esterne. Mantieni i percorsi relativi e la CSP.
-- Generare sostituisce la password senza copiarla; un cambio effettivo di lingua
-  localizza l’interfaccia, invalida la conferma e genera nel nuovo dizionario.
-  Selezionare la lingua già attiva non è un cambio effettivo.
+  richieste per generare, cambiare lingua, modalità o parametri, o copiare. Non
+  introdurre CDN, font remoti, tracker, API o risorse esterne. Mantieni i percorsi
+  relativi e la CSP.
+- Generare sostituisce la password senza copiarla. Un cambio effettivo di
+  modalità, parametro valido o lingua rende invalide conferme e tentativi pendenti e
+  produce subito una nuova password; selezionare lingua o modalità già attiva non
+  è un cambio effettivo. I campi numerici si applicano solo al valore confermato
+  (cambio, uscita, Invio, passo numerico), non a ogni tasto. La lingua genera una
+  nuova password anche in modalità Caratteri casuali. I valori non validi non
+  vengono arrotondati né corretti: rimuovono la password, disabilitano Genera e
+  Copia e lasciano lingua, modalità e campi utilizzabili; appena tornano validi si
+  genera. Un dizionario invalido blocca solo la modalità Parole.
 - La copia avviene solo per azione esplicita e usa
   `navigator.clipboard.writeText(stringaEsatta)`, senza spazi o fine riga aggiunti
   e senza leggere gli appunti. Mostra la conferma solo dopo la scrittura riuscita.
-  Una generazione o un tentativo più recente deve rendere ininfluente ogni esito
-  asincrono precedente, anche se la scrittura vecchia termina dopo.
+  Una generazione, un cambio effettivo o un tentativo più recente deve rendere
+  ininfluente ogni esito asincrono precedente, anche se la scrittura vecchia
+  termina dopo.
 - In caso di clipboard assente/negata la password resta selezionabile e copiabile a
   mano; nessun falso successo. In caso di dizionario non valido o generazione
   fallita non mostrare una password vecchia come corrente e disabilita la copia.
-  In caso di Web Crypto assente blocca la generazione; il selettore lingua deve
-  restare utilizzabile per scegliere una lingua valida.
+  In caso di Web Crypto assente blocca la generazione; lingua, modalità e campi
+  restano utilizzabili. Il passaggio alla casuale non deve dipendere dalla
+  validità o dalla riuscita generazione nel dizionario.
 
 ## Architettura e confini
 
-- [`js/generator.js`](js/generator.js): generazione pura, validazione, rejection
-  sampling e invarianti; non dipende da DOM, lingua o stato dell’interfaccia.
+- [`js/generator.js`](js/generator.js): unica fonte di limiti, predefiniti,
+  modalità, alfabeti e simboli, con validazione della configurazione, i due
+  generatori puri, rejection sampling e invarianti; non dipende da DOM, lingua o
+  stato dell’interfaccia. L’app importa questi dati invece di ripeterli.
 - [`js/i18n.js`](js/i18n.js): cataloghi completi delle cinque lingue, scelta della
-  lingua dalle preferenze del browser e pluralizzazione del conteggio.
+  lingua dalle preferenze del browser, pluralizzazione del conteggio e
+  sostituzione di segnaposto controllati. Etichette, aiuti ed errori di entrambe
+  le modalità devono essere completi e tradotti.
 - [`js/languages.js`](js/languages.js): import dinamici locali di tutti i dizionari
   durante l’inizializzazione. I dizionari sono moduli dati, non risorse da
   scaricare al cambio lingua.
-- [`js/app.js`](js/app.js): unico orchestratore di stato volatile, eventi, errori,
-  conferme, timer e protezione dagli esiti asincroni obsoleti. Non spostare qui
-  l’algoritmo di generazione.
+- [`js/app.js`](js/app.js): unico orchestratore di stato volatile, modalità e
+  parametri, conferma dei campi numerici, eventi, errori, conferme, timer e
+  protezione dagli esiti asincroni obsoleti. Non spostare qui l’algoritmo di
+  generazione.
 - [`js/pwa.js`](js/pwa.js): soltanto la registrazione best-effort del worker,
   chiamata senza attenderla dopo la prima generazione. Non deve contenere stato,
   generazione, DOM o gestione degli errori visibili. API assente, contesto non
@@ -113,7 +140,12 @@ i requisiti.
   presentazione. Usa `textContent`, non HTML costruito da dati, e non ricorrere a
   `eval`, `innerHTML` o script inline. Mantieni tema automatico, focus visibile,
   target touch, contrasti, wrapping senza overflow, `prefers-reduced-motion`,
-  avviso `noscript` e lingua del documento.
+  avviso `noscript` e lingua del documento. Il gruppo delle modalità è un
+  fieldset con legenda e radio native; i campi numerici hanno intervalli e
+  indicazioni associati. Gli errori di configurazione sono collegati ai controlli
+  con `aria-describedby` e `aria-invalid` (entrambi i campi per `W>10^k`) e live
+  senza duplicazioni; la password non entra mai nelle regioni live. Un cambio non
+  sposta il focus.
 - Le icone dell’interfaccia sono SVG locali; quelle PWA sono PNG locali derivati
   dal marchio. I font sono pile di sistema. L’obiettivo è WCAG 2.2 AA, ma non
   dichiarare conformità piena senza prove; distingui test automatici, controlli

@@ -6,6 +6,11 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 
+import {
+  RANDOM_ALPHABET_WITHOUT_SYMBOLS,
+  RANDOM_ALPHABET_WITH_SYMBOLS,
+  RANDOM_SYMBOLS,
+} from '../../js/generator.js';
 import { formatCharacterCount, text } from '../../js/i18n.js';
 import { startStaticServer } from './server.js';
 
@@ -178,6 +183,36 @@ async function readCurrentPassword(page, language) {
     await page.locator('#character-count').textContent(),
     formatCharacterCount(language, password.length),
     `${language}: displayed count`,
+  );
+  return password;
+}
+
+function validateRandomPassword(password, language, length, includeSymbols) {
+  assert.equal(typeof password, 'string', `${language}: random password`);
+  assert.equal(password.length, length, `${language}: exact random length`);
+  const alphabet = includeSymbols
+    ? RANDOM_ALPHABET_WITH_SYMBOLS
+    : RANDOM_ALPHABET_WITHOUT_SYMBOLS;
+  for (const character of password) {
+    assert.ok(alphabet.includes(character), `${language}: exact random alphabet`);
+  }
+  assert.match(password, /[A-Z]/, `${language}: uppercase`);
+  assert.match(password, /[a-z]/, `${language}: lowercase`);
+  assert.match(password, /[0-9]/, `${language}: digit`);
+  if (includeSymbols) {
+    assert.ok([...password].some((character) => RANDOM_SYMBOLS.includes(character)), `${language}: symbol`);
+  }
+  assert.equal(/[\s\u0000-\u001f\u007f]/.test(password), false, `${language}: characters`);
+  return password;
+}
+
+async function readRandomPassword(page, language, length, includeSymbols) {
+  const password = await page.locator('#password').textContent();
+  validateRandomPassword(password, language, length, includeSymbols);
+  assert.equal(
+    await page.locator('#character-count').textContent(),
+    formatCharacterCount(language, password.length),
+    `${language}: displayed random count`,
   );
   return password;
 }
@@ -475,6 +510,20 @@ test('offline reopening, all languages, generation and clipboard leave the prepa
   assert.equal(await offline.page.locator('#status').textContent(), text('en', 'copyDenied'));
   assert.equal(await offline.page.locator('#password').textContent(), copied);
 
+  await offline.page.locator('#mode-random').check();
+  generated.push(await readRandomPassword(offline.page, 'en', 20, true));
+  await offline.page.locator('#random-length').fill('128');
+  await offline.page.locator('#random-length').press('Enter');
+  generated.push(await readRandomPassword(offline.page, 'en', 128, true));
+  await offline.page.locator('#include-symbols').uncheck();
+  generated.push(await readRandomPassword(offline.page, 'en', 128, false));
+  await offline.page.locator('#language').selectOption('fr');
+  await offline.page.waitForFunction(() => document.documentElement.lang === 'fr');
+  generated.push(await readRandomPassword(offline.page, 'fr', 128, false));
+  await offline.page.locator('#mode-words').check();
+  generated.push(await readCurrentPassword(offline.page, 'fr'));
+  assert.equal(await offline.page.locator('#status').textContent(), '');
+
   assert.deepEqual(server.requests, [], 'no network request was made while offline');
   assert.equal(server.requests.length, 0);
   assert.ok(serverRequestsBefore > 0);
@@ -514,6 +563,19 @@ test('online actions make no requests and do not alter a complete shell once ins
   await page.locator('#copy').click();
   await page.waitForFunction(() => document.querySelector('#status').dataset.kind === 'success');
   assert.equal(await page.locator('#status').textContent(), text('it', 'copySuccess'));
+
+  await page.locator('#mode-random').check();
+  passwords.push(await readRandomPassword(page, 'it', 20, true));
+  await page.locator('#random-length').fill('8');
+  await page.locator('#random-length').press('Enter');
+  passwords.push(await readRandomPassword(page, 'it', 8, true));
+  await page.locator('#include-symbols').uncheck();
+  passwords.push(await readRandomPassword(page, 'it', 8, false));
+  await page.locator('#language').selectOption('de');
+  await page.waitForFunction(() => document.documentElement.lang === 'de');
+  passwords.push(await readRandomPassword(page, 'de', 8, false));
+  await page.locator('#mode-words').check();
+  passwords.push(await readCurrentPassword(page, 'de'));
 
   assert.deepEqual(server.requests, []);
   assert.deepEqual(await cacheSnapshot(page), before);

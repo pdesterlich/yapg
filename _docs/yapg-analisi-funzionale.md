@@ -4,7 +4,7 @@
 
 Versione 1.2 — 26 dicembre 2026
 
-Stato: versione 1.1 implementata; estensione 1.2 specificata e non ancora implementata.
+Stato: versione 1.2 implementata e verificata.
 
 ## 1. Obiettivo e perimetro
 

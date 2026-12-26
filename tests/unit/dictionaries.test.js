@@ -1,7 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { generatePassword, isPasswordValid, prepareDictionary } from '../../js/generator.js';
+import {
+  generateWordPassword,
+  isWordPasswordValid,
+  prepareDictionary,
+} from '../../js/generator.js';
 import { webCryptoSource } from '../helpers.js';
 
 const DICTIONARIES = {
@@ -15,6 +19,7 @@ const DICTIONARIES = {
 const STRUCTURE = /^[A-Z][a-z]{4,}[0-9](?:-[A-Z][a-z]{4,}[0-9]){4}$/;
 const BLOCK = /^([A-Z])([a-z]{4,})([0-9])$/;
 const MIN_LENGTH = 34;
+const DEFAULT_WORDS = Object.freeze({ wordCount: 5, digitsPerWord: 1 });
 
 /**
  * Deliberately independent property checker for generated passwords. It uses
@@ -92,9 +97,13 @@ test('ten thousand generated passwords per language satisfy all structural and d
     const digitsSeen = new Set();
 
     for (let index = 0; index < iterations; index += 1) {
-      const password = generatePassword(prepared, rawRandom);
+      const password = generateWordPassword(DEFAULT_WORDS, prepared, rawRandom);
       assertGeneratedPassword(password, wordSet, language, index);
-      assert.equal(isPasswordValid(password, prepared), true, `${language}, generation ${index}`);
+      assert.equal(
+        isWordPasswordValid(password, DEFAULT_WORDS, prepared),
+        true,
+        `${language}, generation ${index}`,
+      );
 
       const blocks = password.split('-');
       for (const block of blocks) {

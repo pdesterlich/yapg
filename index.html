@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
   <meta name="referrer" content="no-referrer">
-  <meta name="description" content="Generate a readable password made of five words and five digits, entirely on your device.">
+  <meta name="description" content="Generate a password from words and numbers or from random characters, entirely on your device.">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'; media-src 'none'; worker-src 'self'; manifest-src 'self'">
   <title>yapg — Yet Another Password Generator</title>
   <link rel="icon" href="./favicon.svg" type="image/svg+xml">
@@ -45,7 +45,55 @@
 
     <main id="main-content" class="main-content">
       <section class="generator" aria-labelledby="page-heading">
-        <h1 id="page-heading" data-i18n="heading">Generate a readable password.</h1>
+        <h1 id="page-heading" data-i18n="heading">Generate a password.</h1>
+
+        <section class="settings" aria-labelledby="settings-heading">
+          <h2 id="settings-heading" class="settings-heading" data-i18n="settingsHeading">Settings</h2>
+
+          <fieldset class="mode-group">
+            <legend data-i18n="modeLegend">Mode</legend>
+            <div class="mode-options">
+              <label class="mode-option">
+                <input id="mode-words" type="radio" name="password-mode" autocomplete="off">
+                <span data-i18n="modeWords">Words</span>
+              </label>
+              <label class="mode-option">
+                <input id="mode-random" type="radio" name="password-mode" autocomplete="off">
+                <span data-i18n="modeRandom">Random characters</span>
+              </label>
+            </div>
+          </fieldset>
+
+          <div id="words-settings" class="parameter-group">
+            <div class="field">
+              <label for="word-count" data-i18n="wordCountLabel">Number of words</label>
+              <input id="word-count" name="word-count" type="number" inputmode="numeric" autocomplete="off" required aria-describedby="word-count-help">
+              <p id="word-count-help" class="field-help"></p>
+            </div>
+            <div class="field">
+              <label for="digits-per-word" data-i18n="digitsPerWordLabel">Digits per word</label>
+              <input id="digits-per-word" name="digits-per-word" type="number" inputmode="numeric" autocomplete="off" required aria-describedby="digits-per-word-help">
+              <p id="digits-per-word-help" class="field-help"></p>
+            </div>
+          </div>
+
+          <div id="random-settings" class="parameter-group" hidden>
+            <div class="field">
+              <label for="random-length" data-i18n="lengthLabel">Number of characters</label>
+              <input id="random-length" name="random-length" type="number" inputmode="numeric" autocomplete="off" required aria-describedby="random-length-help">
+              <p id="random-length-help" class="field-help"></p>
+            </div>
+            <div class="field field-checkbox">
+              <label class="checkbox-label">
+                <input id="include-symbols" name="include-symbols" type="checkbox" autocomplete="off" aria-describedby="include-symbols-help">
+                <span data-i18n="includeSymbolsLabel">Include symbols</span>
+              </label>
+              <p id="include-symbols-help" class="field-help"></p>
+            </div>
+          </div>
+
+          <div id="settings-error" class="settings-error" role="status" aria-live="polite" aria-atomic="true" hidden></div>
+        </section>
 
         <div id="password-panel" class="password-panel" hidden>
           <div class="password-heading">
