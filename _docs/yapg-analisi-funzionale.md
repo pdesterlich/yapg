@@ -1,14 +1,16 @@
 # yapg — Analisi funzionale e tecnica
 
 **Yet Another Password Generator**  
-Versione 1.0 — 25 dicembre 2026  
-Stato: requisiti consolidati; sviluppo non ancora avviato.
+Versione 1.1 — 26 dicembre 2026  
+Stato: base 1.0 implementata; estensione PWA specificata e non ancora implementata.
 
 ## 1. Obiettivo e perimetro
 
 yapg è una pagina web pubblica da utilizzare senza autenticazione, destinata alla generazione locale di password strutturate in cinque blocchi leggibili. L'utente può scegliere la lingua, generare una password e copiarla negli appunti. L'applicazione ha un'interfaccia minimalista, è utilizzabile anche da smartphone ed è pubblicabile come sito statico (ad esempio su GitHub Pages).
 
 Non sono previsti account, backend, API applicative, database, storico, verifica di password, passphrase alternative, generazione multipla, personalizzazione della struttura, pubblicità, telemetria o tracciamento.
+
+Dalla versione 1.1, yapg è anche una PWA installabile sui browser e sui dispositivi che offrono questa possibilità. Dopo una prima visita riuscita e il completamento della preparazione offline, può essere aperta e usata senza rete. L'installazione avviene esclusivamente tramite i controlli del browser o del sistema operativo: la pagina non aggiunge pulsanti, banner o inviti all'installazione e non promette che l'installazione sia disponibile ovunque. La PWA è un miglioramento progressivo e non modifica il formato, la generazione o il funzionamento online dell'applicazione.
 
 ## 2. Requisiti funzionali
 
@@ -31,6 +33,11 @@ Non sono previsti account, backend, API applicative, database, storico, verifica
 | RF-15 | La conferma di copia è temporanea e viene mostrata solo dopo il successo. | Errore tradotto se la copia non riesce; copia manuale possibile. |
 | RF-16 | La preferenza linguistica non è memorizzata. | Ricaricando la pagina, la lingua viene determinata nuovamente dal browser. |
 | RF-17 | Non è presente un indicatore dinamico di robustezza. | Nessun misuratore o stima fuorviante nella schermata. |
+| RF-18 | yapg dispone di un manifest locale dell'app con identità, avvio, ambito e presentazione in finestra autonoma. | Il manifest è collegato alla pagina, valido, usa percorsi relativi e descrive il nome yapg, l'avvio, l'ambito e icone locali adatte all'installazione. |
+| RF-19 | Nei browser e sistemi che consentono l'installazione di web app, yapg può essere installata e aperta come app. | I controlli del browser o del sistema operativo possono installarla e aprirla fuori da una scheda; la pagina non offre un proprio pulsante o invito e l'interfaccia ordinaria non cambia. |
+| RF-20 | Dopo una prima visita riuscita e il completamento della preparazione offline, yapg è utilizzabile senza rete. | Con la rete disattivata si può riaprire l'app e generare, cambiare lingua e tentare la copia con gli stessi requisiti, messaggi ed esiti dipendenti dalle autorizzazioni del browser. |
+| RF-21 | Gli aggiornamenti non interrompono l'uso in corso. | Una nuova versione completa diventa operativa a un successivo avvio; una pagina già aperta non viene ricaricata o modificata a forza e non riceve avvisi aggiuntivi. |
+| RF-22 | Installazione, service worker o offline non disponibili non impediscono l'uso ordinario online. | Se l'installazione o la preparazione offline falliscono, la pagina resta utilizzabile con rete e con tutte le funzioni della versione 1.0; non viene dichiarata una disponibilità offline inesistente. |
 
 ### 2.1 Formato
 
@@ -124,6 +131,7 @@ Le iniziali maiuscole e i trattini fissi non aggiungono entropia. Questi valori 
 - Contenitore centrale: titolo del prodotto, zona della password, conteggio dei caratteri, azioni Genera e Copia.
 - Una breve informazione sulla generazione locale e sulla mancata trasmissione della password.
 - Messaggi temporanei di stato e di errore quando necessari. Nessuna navigazione, registrazione, impostazione avanzata, pubblicità o contenuto ornamentale superfluo.
+- Nessun controllo o messaggio relativo all'installazione o all'aggiornamento della PWA. Quando è aperta come app, yapg conserva la stessa struttura; l'icona installata riprende il marchio locale esistente.
 
 ### 5.2 Identità grafica confermata
 
@@ -148,6 +156,11 @@ Obiettivo WCAG 2.2 AA: HTML semantico, testo leggibile e contrastato, navigazion
 | Evento | Comportamento |
 |---|---|
 | Primo caricamento | Carica le risorse locali, determina la lingua, valida il relativo dizionario, genera e abilita Copia. |
+| Preparazione offline | Dopo l'avvio dell'app, il service worker prepara la cache dell'insieme completo degli asset pubblici. Un errore o un rifiuto non interrompe né dichiara offline la pagina, che resta utilizzabile online. |
+| Installazione | È avviata solo dai controlli del browser o del sistema operativo. yapg non mostra un proprio invito e non usa un evento di installazione per sottrarre o simulare una scelta del browser. |
+| Avvio offline | Dopo una preparazione riuscita e senza rete, apre yapg e permette di usare generazione, cambio lingua e tentativo di copia. La lingua resta determinata dal browser e il contenuto degli appunti continua a dipendere dalle autorizzazioni e dal sistema. |
+| Nuova versione | Una versione completa sostituisce la precedente senza cambiare a forza la pagina aperta. La nuova versione è usata al successivo avvio dopo la sostituzione; eventuali cache yapg obsolete vengono eliminate solo quando non servono più. |
+| PWA non disponibile | Manifest non installabile, registrazione del service worker rifiutata o non riuscita, cache assente o rimossa: la pagina online continua a funzionare normalmente. Senza rete e senza cache l'apertura non può riuscire, come per un normale sito non presente sul dispositivo. |
 | Cambio effettivo di lingua | Aggiorna traduzioni e dizionario, invalida esito di copia precedente, sostituisce la password con una nuova estrazione. |
 | Genera | Nuova estrazione indipendente; aggiorna password e lunghezza, azzera lo stato di copia. Non copia automaticamente. |
 | Copia | Solo su azione esplicita, tenta la scrittura della stringa corrente tramite Clipboard API; mostra conferma soltanto dopo il completamento. |
@@ -163,9 +176,9 @@ Per la copia è importante gestire anche il cambio lingua o la rigenerazione dur
 | ID | Requisito |
 |---|---|
 | RNF-01 | Sito statico, HTML5, CSS3 e JavaScript nativo. Nessun backend, server applicativo o framework runtime. |
-| RNF-02 | Tutte le risorse (codice, dizionari, traduzioni, icone e favicon) sono locali alla pubblicazione e caricate all'avvio; nessuna richiesta di rete avviata dall'app a caricamento completato, anche al cambio lingua. |
+| RNF-02 | Tutte le risorse di runtime (codice, dizionari, traduzioni, icone e favicon) sono locali alla pubblicazione e caricate all'avvio; generazione, cambio lingua e copia non avviano richieste. Sono ammesse solo le richieste di sola lettura necessarie alla preparazione e all'aggiornamento della cache PWA, verso asset statici locali in elenco chiuso, oltre a quelle gestite autonomamente dal browser per installazione, manifest e aggiornamento. |
 | RNF-03 | Nessuna trasmissione della password, nemmeno in URL, query string, log, errori, telemetria o servizi esterni. |
-| RNF-04 | Nessuna persistenza applicativa: no cookie, localStorage, sessionStorage, IndexedDB, Cache API o service worker per dati e preferenze. Nessuno storico. |
+| RNF-04 | Nessun cookie, localStorage, sessionStorage, IndexedDB o altro archivio per password, lingua, preferenze, storico o statistiche. È ammessa esclusivamente la cache PWA descritta in 7.1, gestita dal service worker e contenente solo asset statici pubblici dell'app. |
 | RNF-05 | Nessuna libreria remota, CDN, font remoto, analytics, tracker, risorsa incorporata esterna o API remota. |
 | RNF-06 | Hosting statico HTTPS, compatibile con GitHub Pages anche sotto /nome-repository/; usare percorsi relativi. |
 | RNF-07 | Utilizzare HTML/DOM sicuro (output testuale, non esecuzione di codice o inserimento HTML non affidabile). |
@@ -173,18 +186,45 @@ Per la copia è importante gestire anche il cambio lingua o la rigenerazione dur
 | RNF-09 | Interfaccia responsive, accessibilità e localizzazione completa. |
 | RNF-10 | Supporto ai browser moderni desktop/mobile; gestione esplicita quando API necessarie non sono disponibili o consentite. |
 | RNF-11 | Licenze dei dizionari e del codice documentate; evitare codice e risorse non autorizzati alla redistribuzione. |
+| RNF-12 | PWA come miglioramento progressivo: manifest, service worker, preparazione offline e installazione non devono essere necessari alla generazione o alla copia online. Nessun nuovo controllo o invito all'installazione o all'aggiornamento nella pagina. |
+| RNF-13 | Service worker e Cache API hanno un perimetro chiuso: servono solo gli asset pubblici elencati dell'app e gestiscono l'avvio offline. Non leggono il DOM o gli appunti, non registrano richieste e non memorizzano password, testo copiato, scelte dell'utente o dati applicativi. |
+| RNF-14 | Le cache yapg sono versionate e sostituite solo con un insieme completo; la pulizia interessa esclusivamente le cache obsolete proprie. Non si eliminano cache di altri siti e non si forza la sostituzione di una pagina già aperta. |
 
-**Perimetro privacy:** il server di hosting riceve le normali richieste dei file statici e può registrare metadati di accesso secondo le proprie politiche. L'applicazione non trasmette né salva le password, ma non può controllare la cronologia degli appunti del sistema operativo, le estensioni del browser, software sul dispositivo o il caching ordinario delle risorse statiche da parte del browser. Il testo pubblico deve riferirsi espressamente alla password, senza promettere che nessun dato di alcun tipo raggiunga l'hosting.
+**Perimetro privacy:** il server di hosting riceve le normali richieste dei file statici e può registrare metadati di accesso secondo le proprie politiche. L'applicazione non trasmette né salva le password; gestisce soltanto la cache PWA di asset pubblici descritta in 7.1. Non può controllare la cronologia degli appunti del sistema operativo, le estensioni del browser, software sul dispositivo o le altre forme di caching e aggiornamento gestite dal browser. Il testo pubblico deve riferirsi espressamente alla password, senza promettere che nessun dato di alcun tipo raggiunga l'hosting.
 
-### 7.1 Organizzazione indicativa
+### 7.1 PWA, cache e confini della deroga
+
+La possibilità di installare yapg e di usarla offline non elimina il divieto di conservare dati dell'utente. La Cache API è tuttavia una forma di archiviazione persistente: la garanzia corretta è quindi che yapg non conserva password, appunti, preferenze linguistiche, statistiche o altri dati dell'utente, non che il browser non conservi alcun dato.
+
+La cache PWA contiene esclusivamente l'insieme chiuso degli asset statici pubblici necessari all'app: pagina, CSS, moduli JavaScript dell'app compreso quello di registrazione, cinque dizionari, manifest, icone e favicon. Il file del service worker non è un asset di questa cache. Tutti i dizionari restano parte dell'insieme preparato offline e vengono caricati all'inizializzazione anche senza rete. Non si memorizzano risposte generate, richieste con query string o parametri, risorse di altri siti, contenuti di terze parti o URL non presenti nell'elenco. Il service worker non deve essere un proxy di rete generico né una cache dinamica per richieste future.
+
+Il service worker non è un secondo livello applicativo: non contiene l'algoritmo di generazione, non accede alla password mostrata, non legge o scrive gli appunti e non comunica con l'app per scambiare segreti. Il testo della password non passa mai per una richiesta HTTP e quindi non può entrare nella cache. L'app continua a usare `textContent` e la Clipboard API esattamente come nella versione 1.0.
+
+Il manifest usa identità, URL di avvio, ambito e risorse relativi alla propria posizione, così da funzionare anche quando yapg è pubblicata sotto `/nome-repository/`. L'ambito del service worker e i controlli sulle richieste restano entro quel percorso. La Cache Storage è invece condivisa da tutta l'origine: con GitHub Pages possono esistere altri progetti sulla stessa origine. Per questo i nomi delle cache yapg devono avere un prefisso proprio e la pulizia deve rimuovere solo cache obsolete con quel prefisso.
+
+La preparazione offline è riuscita solo quando tutti gli asset dell'elenco sono disponibili e la nuova versione può servire un'app completa. Non si attiva una versione nuova con un insieme parziale. Il browser può controllare e scaricare aggiornamenti e gestire l'installazione contattando anche propri servizi: sono comportamenti del browser o del sistema operativo, estranei all'app e soggetti alle relative informative. yapg non aggiunge controlli di aggiornamento, notifiche, sincronizzazione in background, push o altre API.
+
+La CSP della pagina deve consentire il manifest e il service worker locali con `manifest-src 'self'` e `worker-src 'self'`, mantenendo `default-src 'none'`, `connect-src 'none'` e le altre restrizioni. Il service worker prepara e aggiorna la propria cache con i soli asset elencati e non usa richieste di rete arbitrarie durante il servizio. Le icone, il manifest e il service worker sono file locali e versionati: non si introducono CDN, font, script remoti o una build obbligatoria.
+
+### 7.2 Organizzazione indicativa
 
 ```text
 yapg/
   index.html
+  manifest.webmanifest
+  sw.js
   css/style.css
   js/app.js
   js/generator.js
   js/i18n.js
+  js/languages.js
+  js/pwa.js
+  icons/
+    icon-192.png
+    icon-512.png
+    icon-maskable-192.png
+    icon-maskable-512.png
+    apple-touch-icon.png
   dictionaries/it.js
   dictionaries/en.js
   dictionaries/fr.js
@@ -197,7 +237,7 @@ yapg/
   THIRD_PARTY_NOTICES.md
 ```
 
-L'organizzazione dei file è una proposta implementativa; è possibile un assetto equivalente se rispetta i requisiti. Non è necessario un processo di build per la pubblicazione. Eventuali strumenti di preparazione dei dizionari e test sono separati dall'applicazione pubblicata e documentati.
+L'organizzazione dei file è una proposta implementativa; è possibile un assetto equivalente se rispetta i requisiti. Non è necessario un processo di build per la pubblicazione. Eventuali strumenti di preparazione dei dizionari, degli asset grafici e dei test sono separati dall'applicazione pubblicata e documentati.
 
 ## 8. Piano di verifica e criteri di accettazione finale
 
@@ -209,10 +249,16 @@ L'organizzazione dei file è una proposta implementativa; è possibile un assett
 | Casi limite | Dizionario non valido, parole lunghe, cifra 0 e 9, Web Crypto assente/errore, Clipboard API assente/permesso negato, lingua non supportata. |
 | Localizzazione | Avvio in tutte le lingue, preferenze regionali, fallback inglese, cambio lingua, testi e attributi accessibili completamente tradotti. |
 | Copia | Contenuto identico alla password corrente; nessun falso successo; copia manuale in caso di errore. |
-| Privacy | Ispezione del codice e pannello rete del browser dopo caricamento: nessuna richiesta avviata dall'app durante generazione, cambio lingua o copia; nessuna persistenza applicativa o segreto nei log. |
+| Privacy | Ispezione del codice e pannello rete: nessuna richiesta avviata dall'app durante generazione, cambio lingua o copia; preparazione e aggiornamento PWA limitati agli asset locali in elenco; nessuna password in cache, URL, log o altri archivi e nessun dato utente persistente. |
 | Interfaccia | Verifica desktop e mobile, temi chiaro/scuro automatici, tastiera e screen reader; nessun testo troncato o scroll orizzontale provocato dalla password. |
-| Hosting | Avvio in ambiente locale e su HTTPS statico, percorsi relativi anche sotto sottocartella, nessuna build obbligatoria. |
-| Documentazione | README con funzionamento, avvio locale, pubblicazione GitHub Pages, test, dati e relative licenze, modello di privacy e limiti. |
+| Manifest e icone | Manifest valido e raggiungibile, nome e avvio corretti, icone PNG locali effettivamente decodificabili alle dimensioni dichiarate, versioni «any» e «maskable» distinte per ruolo, icona Apple locale, collegamenti presenti; nessun nuovo controllo nella pagina. |
+| Installazione | Verifica dell'installazione e dell'avvio in finestra autonoma sui browser e dispositivi che la offrono; il controllo resta del browser o del sistema operativo. I criteri di installabilità possono cambiare nel tempo. |
+| Service worker e offline | Registrazione con ambito corretto, insieme completo preparato prima dell'attivazione, riapertura senza rete e uso di generazione, cambio lingua e tentativo di copia; controllo che nessun dizionario o modulo manchi dalla cache. |
+| Aggiornamento e isolamento | Sostituzione con un insieme completo, nuova versione al successivo avvio senza ricaricare a forza la pagina aperta, eliminazione delle sole cache yapg obsolete e conservazione di cache estranee eventualmente presenti sulla stessa origine. |
+| Degradazione PWA | Service worker non disponibile, registrazione negata o fallita, manifest non installabile e cache assente o rimossa: la pagina con rete resta utilizzabile e non mostra una falsa disponibilità offline. |
+| Hosting | Avvio in ambiente locale e su HTTPS statico, percorsi relativi anche sotto sottocartella, manifest, avvio, ambito, service worker, icone e cache coerenti con quel percorso; nessuna build obbligatoria. |
+| Dispositivi reali | Installazione e riapertura offline da verificare almeno su Chrome Android, Safari iOS/iPadOS e browser Chromium/Safari desktop supportati. Separare queste prove dai test automatici e dichiarare i dispositivi non provati; Firefox e browser senza installazione restano siti web ordinari. |
+| Documentazione | README con funzionamento, avvio locale, pubblicazione GitHub Pages, installazione e uso offline, aggiornamenti, test, dati e relative licenze, modello di privacy e limiti, comprese disponibilità non uniforme e possibile rimozione della cache. |
 
 I test ripetuti controllano le invarianti di formato e unicità; non dimostrano di per sé la casualità o la sicurezza crittografica. Non dichiarare WCAG, sicurezza o compatibilità integralmente verificate in assenza delle prove corrispondenti.
 
@@ -220,10 +266,16 @@ I test ripetuti controllano le invarianti di formato e unicità; non dimostrano 
 
 - MDN Web Crypto, getRandomValues: https://developer.mozilla.org/en-US/docs/Web/API/Crypto/getRandomValues
 - MDN Clipboard, writeText: https://developer.mozilla.org/en-US/docs/Web/API/Clipboard/writeText
+- MDN, Making PWAs installable: https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/Guides/Making_PWAs_installable
+- MDN, Web app manifest: https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/Manifest
+- MDN, Service Worker API: https://developer.mozilla.org/en-US/docs/Web/API/Service_Worker_API
+- MDN, Cache API: https://developer.mozilla.org/en-US/docs/Web/API/Cache
 - GitHub Pages, hosting statico: https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages
 
 ## 10. Decisioni implementative e punti da verificare in sviluppo
 
-Le specifiche funzionali, la palette, il nome, le lingue e l'intervallo dei dizionari sono confermati. Sono precisazioni progettuali consigliate: ordine delle preferenze linguistiche del browser, mappatura dei caratteri speciali, rejection sampling e modalità di estrazione senza reinserimento, gestione degli errori e organizzazione dei file. La scelta e la verifica concreta delle fonti lessicali, delle relative licenze e delle 2.000–4.000 voci per lingua spettano alla fase di sviluppo. La licenza del codice non è stata ancora scelta dal committente e non va inventata; documentare la decisione da ottenere.
+Le specifiche funzionali, la palette, il nome, le lingue e l'intervallo dei dizionari sono confermati. La versione 1.0 ha adottato Web Crypto con rejection sampling e due estrazioni senza reinserimento, gestione esplicita degli errori, organizzazione modulare e licenza MIT per il codice; i dizionari derivati sono documentati con le rispettive licenze CC BY-SA 4.0 e attribuzioni. Queste scelte sono descritte nel README e nei file di licenza e non vanno cambiate con l'aggiunta della PWA.
+
+Per la versione 1.1 sono confermati l'uso offline dopo la preparazione, l'installazione solo tramite i controlli del browser o del sistema, l'assenza di nuovi controlli nella pagina e l'obiettivo di verifica su Android, iOS/iPadOS e desktop supportati. Restano da precisare in sviluppo, nel rispetto dei confini del paragrafo 7.1, la composizione grafica delle icone, i nomi dei file e delle cache, la strategia concreta di aggiornamento e i casi di test. Tali dettagli non possono indebolire la CSP, allargare l'elenco degli asset memorizzati o introdurre una dipendenza di runtime.
 
 Resta il limite funzionale accettato: alcuni siti potrebbero imporre lunghezze massime incompatibili con alcune o tutte le password generate da yapg. L'app non introduce un limite massimo, né modifica automaticamente le password per soddisfare politiche esterne.
